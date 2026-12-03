@@ -80,7 +80,7 @@ V.flow(V.panel(null, "Request path", "left to right"), {
   edges: [["edge", "api", "GET /"], ["api", "auth"], "api -> db", ["db", "api", "retry"]],
 }, {dir: "right"});            // "down" for trees and hierarchies; "right" falls back to down when too wide
 ```
-Nodes are optional (edges create them); `label` defaults to `id`; `sub` is a muted second line; `key` colors the outline and label; `bad` marks a problem red; `rank` pins a column. Edges may be `[from, to, label]`, `"a -> b"`, or `{from, to, label, key, dash}`. Loops back draw dashed. Edges that skip a step or loop back are drawn around the outside. Aim for ≤12 nodes per diagram; split bigger ones.
+Nodes are optional (edges create them); `label` defaults to `id`; `sub` is a muted second line; `key` colors the outline and label; `bad` marks a problem red; `rank` pins a row or column exactly (edges that then skip or go backwards route around the outside). Edges may be `[from, to, label]`, `"a -> b"`, or `{from, to, label, key, dash}`. Loops back draw dashed. Edges that skip a step or loop back are drawn around the outside. Each edge gets its own port and bend track, and labels are placed where they don't cover boxes or other labels. Keep edge labels to 1–3 words and put detail in a node's `sub` or the panel's `V.kv`; a sentence on an edge is what makes a diagram crowded. Aim for ≤8 nodes and ≤10 edges per diagram; split bigger ones.
 
 ## Free path: `V.draw`
 ```js

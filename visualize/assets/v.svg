@@ -895,8 +895,9 @@ const V = (() => {
       const state = new Map(), back = new Set();
       const visit = (id) => { state.set(id, 1); edges.filter((e) => e.from === id).forEach((e) => { const s = state.get(e.to); if (s === 1) back.add(e); else if (!s) visit(e.to); }); state.set(id, 2); };
       N.forEach((n) => state.get(n.id) || visit(n.id));
-      const fwd = edges.filter((e) => !back.has(e) && e.from !== e.to), rank = new Map(N.map((n) => [n.id, Number.isFinite(+n.rank) ? +n.rank : 0]));
-      for (let i = 0; i < N.length; i++) fwd.forEach((e) => { if (rank.get(e.to) < rank.get(e.from) + 1) rank.set(e.to, rank.get(e.from) + 1); });
+      const pinned = (n) => n.rank != null && n.rank !== "" && Number.isFinite(+n.rank);   // an explicit rank holds; edges that disagree route around
+      const fwd = edges.filter((e) => !back.has(e) && e.from !== e.to), rank = new Map(N.map((n) => [n.id, pinned(n) ? +n.rank : 0]));
+      for (let i = 0; i < N.length; i++) fwd.forEach((e) => { if (!pinned(ids.get(e.to)) && rank.get(e.to) < rank.get(e.from) + 1) rank.set(e.to, rank.get(e.from) + 1); });
       const layers = []; N.forEach((n) => (layers[rank.get(n.id)] ??= []).push(n));
       for (let i = 0; i < layers.length; i++) layers[i] ??= [];
       for (let i = 1; i < layers.length; i++) {   // one barycenter pass keeps children near their parents
@@ -906,9 +907,10 @@ const V = (() => {
       }
       return V.draw(el, (d) => {
         N.forEach((n) => { n.w = Math.round(Math.min(220, Math.max(96, Math.max(d.measure(n.label), n.sub ? d.measure(n.sub, "tick") : 0) + 28))); n.h = n.sub ? 52 : 36; });
-        const GX = 56, GY = 20, colW = layers.map((l) => Math.max(0, ...l.map((n) => n.w)));
+        const labeled = edges.some((e) => e.label);   // labels need gaps wide enough to sit in
+        const GX = labeled ? 88 : 56, GY = 20, colW = layers.map((l) => Math.max(0, ...l.map((n) => n.w)));
         let mode = dir === "down" ? "down" : "right";
-        const colX = [], rowY = [], GR = 44;
+        const colX = [], rowY = [], GR = labeled ? 64 : 44;
         const isAround = (e) => e.from !== e.to && (back.has(e) || rank.get(e.to) - rank.get(e.from) !== 1);
         const intoFirst = edges.some((e) => isAround(e) && rank.get(e.to) === 0);   // its lane needs room before the first rank
         let rowH = [];
@@ -919,39 +921,75 @@ const V = (() => {
           let x = intoFirst ? 30 : 0;   // room for a lane that enters the first column
           layers.forEach((l, i) => { colX[i] = x; let y = (H - colH[i]) / 2; l.forEach((n) => { n.x = x + (colW[i] - n.w) / 2; n.y = y; y += n.h + GY; }); x += colW[i] + GX; });
         } else {
-          rowH = layers.map((l) => Math.max(0, ...l.map((n) => n.h))); const GC = 20;
+          rowH = layers.map((l) => Math.max(0, ...l.map((n) => n.h))); const GC = 28;
           let y = intoFirst ? 20 : 0; layers.forEach((l, i) => { rowY[i] = y; const rw = l.reduce((a, n) => a + n.w, 0) + GC * Math.max(0, l.length - 1); let x = Math.max(0, (d.w - rw) / 2); l.forEach((n) => { n.x = x; n.y = y + (rowH[i] - n.h) / 2; x += n.w + GC; }); y += rowH[i] + GR; });
           H = y - GR;
         }
         const box = new Map(N.map((n) => [n.id, { x: n.x, y: n.y, w: n.w, h: n.h, cx: n.x + n.w / 2, cy: n.y + n.h / 2 }]));
+        /* Ports: each edge leaves and enters a box at its own point, spread along the side in the order of the boxes at
+           the other end (around-lanes last), so siblings never share a trunk or pile their arrowheads on one spot. */
+        const live = edges.filter((e) => e.from !== e.to), down = mode === "down", outP = new Map(), inP = new Map();
+        const along = (b) => down ? b.cx : b.cy;
+        N.forEach((n) => {
+          const B = box.get(n.id), lo = down ? B.x + 14 : B.y + 10, span = down ? B.w - 28 : B.h - 20;
+          const spread = (list, other, into) => list.map((e) => [e, isAround(e) ? Infinity : along(box.get(e[other]))]).sort((a, b) => a[1] - b[1])
+            .forEach(([e], i) => into.set(e, lo + span * (i + 1) / (list.length + 1)));
+          spread(live.filter((e) => e.from === n.id), "to", outP);
+          spread(live.filter((e) => e.to === n.id), "from", inP);
+        });
+        /* Bends between neighbouring ranks get their own track in the gap, so crossing edges don't run on top of each other. */
+        const track = new Map(), byGap = new Map();
+        live.filter((e) => !isAround(e) && Math.abs(outP.get(e) - inP.get(e)) >= 1).forEach((e) => { const g = rank.get(e.from); if (!byGap.has(g)) byGap.set(g, []); byGap.get(g).push(e); });
+        byGap.forEach((list) => list.forEach((e, k) => track.set(e, (k - (list.length - 1) / 2) * Math.min(8, (down ? GR : GX) / 2 / Math.max(1, list.length)))));
         /* Edges between neighbouring ranks go straight across. Back edges and edges that skip a rank go around the
            outside on their own lane (under the diagram, or to its right when it runs down), so they never cross a box. */
         let lanes = 0;
-        const right = Math.max(...N.map((n) => n.x + n.w));
-        edges.filter((e) => e.from !== e.to).forEach((e) => {
-          const A = box.get(e.from), B = box.get(e.to), around = back.has(e) || rank.get(e.to) - rank.get(e.from) !== 1;
+        const right = Math.max(...N.map((n) => n.x + n.w)), routed = [];
+        live.forEach((e) => {
+          const A = box.get(e.from), B = box.get(e.to), around = isAround(e), so = outP.get(e), si = inP.get(e);
           let points;
-          if (around && mode === "right") {   // out the right side, down the gap, along the lane, up the gap before the target, in from the left
+          if (around && !down) {   // out the right side, down the gap, along the lane, up the gap before the target, in from the left
             const k = lanes++, ly = H + 18 + 14 * k, ra = rank.get(e.from), rb = rank.get(e.to);
             const gx1 = colX[ra] + colW[ra] + 10 + 6 * k, gx2 = colX[rb] - 10 - 6 * k;
-            points = [[A.x + A.w, A.cy], [gx1, A.cy], [gx1, ly], [gx2, ly], [gx2, B.cy], [B.x, B.cy]];
+            points = [[A.x + A.w, so], [gx1, so], [gx1, ly], [gx2, ly], [gx2, si], [B.x, si]];
           }
           else if (around) {   // out the bottom, along the row gap to a lane right of everything, back along the gap above the target, in from the top
             const k = lanes++, lx = right + 18 + 14 * k, ra = rank.get(e.from), rb = rank.get(e.to);
             const yA = rowY[ra] + rowH[ra] + 8 + 4 * k, yB = rowY[rb] - 8 - 4 * k;
-            points = [[A.cx + 10, A.y + A.h], [A.cx + 10, yA], [lx, yA], [lx, yB], [B.cx + 10, yB], [B.cx + 10, B.y]];
+            points = [[so, A.y + A.h], [so, yA], [lx, yA], [lx, yB], [si, yB], [si, B.y]];
           }
-          else if (mode === "right") {   // neighbours: out the right side, bend in the middle of the gap, in from the left
-            const mx = colX[rank.get(e.from)] + colW[rank.get(e.from)] + GX / 2;
-            points = Math.abs(A.cy - B.cy) < 1 ? [[A.x + A.w, A.cy], [B.x, B.cy]] : [[A.x + A.w, A.cy], [mx, A.cy], [mx, B.cy], [B.x, B.cy]];
-          } else {   // neighbours going down: out the bottom, bend in the middle of the row gap, in from the top
-            const my = rowY[rank.get(e.to)] - GR / 2;
-            points = Math.abs(A.cx - B.cx) < 1 ? [[A.cx, A.y + A.h], [B.cx, B.y]] : [[A.cx, A.y + A.h], [A.cx, my], [B.cx, my], [B.cx, B.y]];
+          else if (!down) {   // neighbours: out the right side, bend on this edge's track in the gap, in from the left
+            const mx = colX[rank.get(e.from)] + colW[rank.get(e.from)] + GX / 2 + (track.get(e) ?? 0);
+            points = Math.abs(so - si) < 1 ? [[A.x + A.w, so], [B.x, si]] : [[A.x + A.w, so], [mx, so], [mx, si], [B.x, si]];
+          } else {   // neighbours going down: out the bottom, bend on this edge's track in the row gap, in from the top
+            const my = rowY[rank.get(e.to)] - GR / 2 + (track.get(e) ?? 0);
+            points = Math.abs(so - si) < 1 ? [[so, A.y + A.h], [si, B.y]] : [[so, A.y + A.h], [so, my], [si, my], [si, B.y]];
           }
-          d.arrow(A, B, { label: e.label, key: e.key ?? (e.bad ? "red" : "muted"), width: e.key || e.bad ? 2 : 1, dash: back.has(e) || e.dash, points, tip: null });
+          d.arrow(A, B, { key: e.key ?? (e.bad ? "red" : "muted"), width: e.key || e.bad ? 2 : 1, dash: back.has(e) || e.dash, points, tip: null });
+          if (e.label) routed.push([String(e.label), points]);
         });
-        if (lanes && mode === "right") H += 18 + 14 * (lanes - 1) + 10;
+        if (lanes && !down) H += 18 + 14 * (lanes - 1) + 10;
         N.forEach((n) => d.node(n.x, n.y, n.w, n.h, n.label, { key: n.key, sub: n.sub, bad: n.bad, fill: n.fill ?? "none" }));
+        /* Labels go last, each on the spot along its own route that overlaps the fewest boxes and earlier labels:
+           centred on a horizontal run, or beside a vertical one. */
+        const taken = N.map((n) => ({ x: n.x - 4, y: n.y - 4, w: n.w + 8, h: n.h + 8 }));
+        const overlap = (r) => taken.reduce((s, t) => s + Math.max(0, Math.min(r.x + r.w, t.x + t.w) - Math.max(r.x, t.x)) * Math.max(0, Math.min(r.y + r.h, t.y + t.h) - Math.max(r.y, t.y)), 0);
+        const LW = Math.max(d.w, right + 18 + 14 * lanes);
+        routed.forEach(([text, pts]) => {
+          const lw = d.measure(text, "tick") + 8, mid = (pts.length - 2) / 2, cands = [];
+          pts.slice(1).forEach((q, i) => {
+            const p = pts[i], len = Math.hypot(q[0] - p[0], q[1] - p[1]), pref = Math.abs(i - mid);
+            if (len < 16) return;
+            if (Math.abs(p[1] - q[1]) < 1) [0.5, 0.3, 0.7].forEach((t, j) => cands.push([{ x: p[0] + (q[0] - p[0]) * t - lw / 2, y: p[1] - 8, w: lw, h: 16 }, pref + j * 0.1]));
+            else [0.5, 0.3, 0.7].forEach((t, j) => { const y = p[1] + (q[1] - p[1]) * t - 8; cands.push([{ x: p[0] + 4, y, w: lw, h: 16 }, pref + j * 0.1], [{ x: p[0] - 4 - lw, y, w: lw, h: 16 }, pref + j * 0.1 + 0.05]); });
+          });
+          if (!cands.length) return;
+          const cost = ([r, pref]) => overlap(r) * 10 + (r.x < 0 || r.x + r.w > LW ? 1e6 : 0) + pref;
+          const [r] = cands.reduce((a, b) => cost(b) < cost(a) ? b : a);
+          taken.push(r);
+          d.rect(r.x, r.y, r.w, r.h, { key: "ground" });
+          d.text(r.x + r.w / 2, r.y + 12, text, { key: "muted", size: "tick", anchor: "middle" });
+        });
         return H + 2;
       });
     },
