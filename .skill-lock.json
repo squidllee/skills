@@ -1,6 +1,78 @@
 {
   "version": 3,
   "skills": {
+    "animate": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/animate/SKILL.md",
+      "skillFolderHash": "6a0393c04fe65ec31746b67956c5d7775a8b9dec",
+      "installedAt": "2026-11-13T02:13:49.112Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "animation-performance": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/animation-performance/SKILL.md",
+      "skillFolderHash": "70a3674a7db0ef9a27fc5e4eb2f9afc70ad2f0d8",
+      "installedAt": "2026-11-11T15:54:05.056Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "ask-sonner": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/ask-sonner/SKILL.md",
+      "skillFolderHash": "4c2100bb05d30b4e3a889edf25bfbeb27c3f1447",
+      "installedAt": "2026-11-13T02:13:49.154Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "babysit-pr": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/babysit-pr/SKILL.md",
+      "skillFolderHash": "7b4e3e4e0f8b53a1fd049d6a27d5f998395ace52",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "break-ui": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/break-ui/SKILL.md",
+      "skillFolderHash": "3366af548a363c2012e53503cbcf718dc07f047f",
+      "installedAt": "2026-11-11T15:54:05.097Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "catch-up": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/catch-up/SKILL.md",
+      "skillFolderHash": "eb913f41edd594e313908dfe787d76a0bc10082f",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "choreograph": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/choreograph/SKILL.md",
+      "skillFolderHash": "d95a9d2f4f47c56c05c04522eab52c6d997215c3",
+      "installedAt": "2026-11-13T02:13:49.193Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "council": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/council/SKILL.md",
+      "skillFolderHash": "797e3657df1f2bf919211fce88862dafd3b5eabb",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
     "create-verification-skill": {
       "source": "uzairansaruzi/p3-stack",
       "sourceType": "github",
@@ -9,6 +81,222 @@
       "skillFolderHash": "4300cabaa1672645456d7221a943dd38fea2e626",
       "installedAt": "2026-10-07T03:01:14.614Z",
       "updatedAt": "2026-10-07T03:01:14.614Z"
+    },
+    "emil-design-eng": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "skillFolderHash": "8086a08e5ebde316c4b9226764f1f2196e1869fa",
+      "installedAt": "2026-11-11T15:54:05.133Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "file-pr": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/file-pr/SKILL.md",
+      "skillFolderHash": "04b5dff2274053132e131912257c82c4d8141dd0",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "find-animation-opportunities": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/find-animation-opportunities/SKILL.md",
+      "skillFolderHash": "4a44e78f996f1e1877ab6d2c82596c64c36e8bb9",
+      "installedAt": "2026-11-13T02:13:49.230Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "full-send": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/full-send/SKILL.md",
+      "skillFolderHash": "de21961fbb3f6892ab4ea1fb2b58e0f95debec87",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "full-stop": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/full-stop/SKILL.md",
+      "skillFolderHash": "16f14dba1ab91a1f7fbcce387b6b96cdd15fc4f5",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "here-now": {
+      "source": "heredotnow/skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heredotnow/skill.git",
+      "skillPath": "skills/here-now/SKILL.md",
+      "skillFolderHash": "514ca1cd2e766376ab0785137b461d250f367c00",
+      "installedAt": "2026-09-25T23:48:40.492Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "hill-climb": {
+      "source": "Bil0000/Hill-Climb",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/Bil0000/Hill-Climb.git",
+      "skillPath": "skills/hill-climb/SKILL.md",
+      "skillFolderHash": "fec7856793f29fd9e2b417f1b47044ed8a09801a",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "improve-animations": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/improve-animations/SKILL.md",
+      "skillFolderHash": "f5891a5e4a2b535d59daf89f763abe7ed29135e5",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "learn-taste": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/learn-taste/SKILL.md",
+      "skillFolderHash": "4d26b3fcff1c91b4fa82709839ca2f7f3e479c93",
+      "installedAt": "2026-11-13T02:13:49.266Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "leaving-pr-comments": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/leaving-pr-comments/SKILL.md",
+      "skillFolderHash": "3905d758fb70b4e660038456f86ac02343a3dedf",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "modernize": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/modernize/SKILL.md",
+      "skillFolderHash": "149f54a0835d2da770b564eb8624f1e3618a33a7",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "principle-boundary-discipline": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/principle-boundary-discipline/SKILL.md",
+      "skillFolderHash": "743b098e6874a93b11e9f4d5843c79a243580ae2",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "principle-fix-root-causes": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/principle-fix-root-causes/SKILL.md",
+      "skillFolderHash": "0ec22d21fffd180573f49ea239ee76083d6a6f40",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "principle-make-operations-idempotent": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/principle-make-operations-idempotent/SKILL.md",
+      "skillFolderHash": "c69d590d8da3af63e34954aa21254e1ec9a2996c",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "principle-model-the-domain": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/principle-model-the-domain/SKILL.md",
+      "skillFolderHash": "d584d474eb590208584188e6932d2ccdafe9d52b",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "principle-separate-before-serializing-shared-state": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "skillFolderHash": "89505c32f2d472da415e7696a6893ad28e108c5f",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "principle-type-system-discipline": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/principle-type-system-discipline/SKILL.md",
+      "skillFolderHash": "88836c25807833f4f8bc79b8c8542fc1c8c558b3",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "prototype": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/prototype/SKILL.md",
+      "skillFolderHash": "4ea5b3b58efecc83751b275fb58b516bbf42010b",
+      "installedAt": "2026-11-12T02:47:51.079Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "remove-animations": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/remove-animations/SKILL.md",
+      "skillFolderHash": "8d9dbf29d9e3153420d80e518a85abc3a9a4a68b",
+      "installedAt": "2026-11-11T15:54:05.175Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "review-animations": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/emilkowalski/skills.git",
+      "skillPath": "skills/review-animations/SKILL.md",
+      "skillFolderHash": "5b83aaadbcae77e09b07b5057c342b8074f7225b",
+      "installedAt": "2026-11-11T15:54:05.223Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "takeover": {
+      "source": "t3dotgg/tstack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/t3dotgg/tstack.git",
+      "skillPath": "skills/takeover/SKILL.md",
+      "skillFolderHash": "54cfa8d25b9a356cc826daa964979e8cdce377ad",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "technical-writing": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/technical-writing/SKILL.md",
+      "skillFolderHash": "51c1a0ec9526c3976455f6e6ab00e0e0c5f3de5e",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "typescript-best-practices": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/typescript-best-practices/SKILL.md",
+      "skillFolderHash": "7a640c4ea9e26a3f394a7ab0e04539e97f34d9b0",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
+    },
+    "unslop": {
+      "source": "uzairansaruzi/p3-stack",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/uzairansaruzi/p3-stack.git",
+      "skillPath": "skills/unslop/SKILL.md",
+      "skillFolderHash": "d5baa969e71c4ddb563412b0ec170fa3b05b6d6e",
+      "installedAt": "2026-12-04T03:04:32.576Z",
+      "updatedAt": "2026-12-04T03:04:32.576Z"
     }
   },
   "dismissed": {
