@@ -11,7 +11,8 @@ import {
   FILE_MAX_VALUE,
   FILE_MAX_TOTAL,
   configPathOK,
-  deliveryPolicy,
+  FORMAT,
+  TOKEN_HOSTS,
   human,
   isMain,
   sameSecret,
@@ -60,30 +61,29 @@ export class PlanError extends Error {
 }
 
 function checkContext(scan, secrets, orgId) {
-  if (scan.version !== 3 || !Array.isArray(scan.items))
+  if (
+    scan.version !== FORMAT ||
+    !Array.isArray(scan.items) ||
+    scan.items.some((it) => it.kind === 'env' && !TOKEN_HOSTS.has(it.name))
+  )
     throw new PlanError(['scan format changed; run scan.mjs again']);
   if (!validID(orgId)) throw new PlanError(['an explicit org ID is required']);
   if (!Array.isArray(secrets) || secrets.some((s) => s.orgId !== orgId || !s.id || !Number.isSafeInteger(s.version)))
     throw new PlanError(['Secret metadata must belong to the selected org and include IDs and versions']);
 }
 
-export function writePlan(
-  scan,
-  { secrets = [], manifest = { secrets: [] }, orgId, sandboxes = [], delivery = 'env', hosts = [] } = {},
-) {
+export function writePlan(scan, { secrets = [], manifest = { secrets: [] }, orgId, sandboxes = [] } = {}) {
   checkContext(scan, secrets, orgId);
   if (sandboxes.some((id) => !validID(id) || !id.startsWith('m_')))
     throw new PlanError(['sandboxes must use stable m_ IDs']);
-  const policy = deliveryPolicy(delivery, hosts);
   const out = [
     '# instabox basic setup: plan',
     '',
     'Check `[x]` the items to save or copy. Do not change IDs or delete lines.',
-    'Tokens become encrypted org Secrets. Each Delivery line explicitly chooses env (real values) or proxy (HTTPS-header placeholders with allowed hosts).',
-    'This run adds env grants only to the sandbox IDs below; an empty list adds no grants. Existing grants remain in force.',
-    'Proxy Secrets also become available to other org sandboxes whose proxy selection is all, including future sandboxes.',
+    'Tokens become encrypted org Secrets. A box sees a placeholder; the outbound proxy puts the token into HTTPS headers sent to the hosts listed for each token, and nowhere else.',
+    'This run selects them only on the sandbox IDs below; an empty list changes no selection. Existing selections remain in force.',
+    'Saved Secrets also become available to other org sandboxes whose selection is all, including future sandboxes.',
     'Replacing an existing Secret affects its other authorized sandboxes. Config files are copied once to the named running sandboxes and may overwrite those paths; they are not Secrets.',
-    'Env values can be copied into files, processes or snapshots; removing a selection cannot recover those copies.',
     '',
     `Org: \`${orgId}\``,
     `Sandboxes: \`${[...new Set(sandboxes)].join(',') || '-'}\``,
@@ -104,7 +104,7 @@ export function writePlan(
       const checked = it.checked && !other && (it.kind === 'env' || sandboxes.length > 0);
       let description =
         it.kind === 'env'
-          ? `${it.name} from ${it.from}`
+          ? `${it.name} from ${it.from}, for ${TOKEN_HOSTS.get(it.name).join(', ')}`
           : `~/${it.path}: ${it.files.length} file(s), ${human(it.bytes)}`;
       if (it.reason) description += `; off by default: ${it.reason}`;
       if (it.note) description += `; ${it.note}`;
@@ -112,12 +112,6 @@ export function writePlan(
       else if (ex.length) description += '; replaces the unchanged Secret from your previous run';
       if (it.kind === 'file' && !sandboxes.length) description += '; select running sandbox IDs before checking this';
       out.push(`- [${checked ? 'x' : ' '}] \`${it.id}\` ${description}`);
-      if (it.kind === 'env') {
-        // Preserve an existing mode as a starting point; never silently change
-        // a proxy credential into a real-value env credential on a repeat run.
-        const p = ex.length ? deliveryPolicy(ex[0].item.delivery, ex[0].item.hosts || []) : policy;
-        out.push(`Delivery \`${it.id}\`: \`${p.delivery}\` hosts \`${p.hosts.join(',') || '-'}\``);
-      }
     }
   }
   out.push('', '## Manual setup', '', 'These entries have no checkbox; no credentials are read for them.', '');
@@ -129,8 +123,7 @@ export function parsePlan(scan, text, { secrets = [], manifest = { secrets: [] }
   checkContext(scan, secrets, orgId);
   const errors = [];
   const byId = new Map(scan.items.map((it) => [it.id, it]));
-  const states = new Map(),
-    policies = new Map();
+  const states = new Map();
   let planOrg, sandboxes, digest;
   for (const [index, raw] of text.split('\n').entries()) {
     const line = raw.replace(/\r$/, ''),
@@ -152,20 +145,6 @@ export function parsePlan(scan, text, { secrets = [], manifest = { secrets: [] }
           new Set(sandboxes).size !== sandboxes.length
         )
           errors.push(`line ${n}: use distinct stable sandbox IDs, comma-separated, or -`);
-      }
-      continue;
-    }
-    if (/^Delivery\b/.test(line)) {
-      const m = line.match(/^Delivery `([^`]+)`: `([^`]+)` hosts `([^`]*)`$/);
-      if (!m || byId.get(m[1])?.kind !== 'env') {
-        errors.push(`line ${n}: invalid Delivery line`);
-        continue;
-      }
-      if (policies.has(m[1])) errors.push(`line ${n}: duplicate delivery for ${m[1]}`);
-      try {
-        policies.set(m[1], deliveryPolicy(m[2], m[3] === '-' ? [] : m[3].split(',').map((h) => h.trim())));
-      } catch (e) {
-        errors.push(`line ${n}: ${e.message}`);
       }
       continue;
     }
@@ -195,27 +174,21 @@ export function parsePlan(scan, text, { secrets = [], manifest = { secrets: [] }
     errors.push('different scan or org Secret state; scan, list Secrets and write a new plan');
   for (const it of scan.items) {
     if (!states.has(it.id)) errors.push(`\`${it.id}\` is missing from the plan`);
-    if (it.kind === 'env' && !policies.has(it.id))
-      errors.push(`\`${it.id}\` needs an explicit delivery mode and hosts line`);
   }
   if (errors.length) throw new PlanError(errors);
 
   const picked = scan.items.filter((it) => states.get(it.id));
-  const ghToken = picked.some(
-    (it) => it.kind === 'env' && it.name === 'GH_TOKEN' && policies.get(it.id).delivery === 'env',
-  );
   const items = picked.map((it) => {
     const item = { ...it };
     delete item.checked;
     if (it.kind === 'env') {
-      Object.assign(item, policies.get(it.id));
       item.expected = secrets.find((s) => s.name === it.name);
       item.expected = item.expected ? secretIdentity(item.expected) : null;
     } else {
       if (!sandboxes.length) errors.push(`\`${it.id}\`: config copying requires explicit running sandbox IDs`);
       item.files = it.files.map((f) => {
         if (!configPathOK(f.path)) errors.push(`\`${it.id}\`: invalid config path`);
-        const c = fileContent(f, { home: scan.home, ghToken });
+        const c = fileContent(f, { home: scan.home });
         if (c.error) errors.push(`\`${it.id}\`: ${c.error}`);
         const bytes = c.error ? 0 : Buffer.byteLength(c.text);
         if (bytes > FILE_MAX_VALUE) errors.push(`\`${it.id}\`: file exceeds the config-copy limit of 64 KiB`);
@@ -249,11 +222,10 @@ export function parsePlan(scan, text, { secrets = [], manifest = { secrets: [] }
   if (fileBytes > FILE_MAX_TOTAL)
     throw new PlanError(['config copies exceed 512 KiB; uncheck files or transfer them separately'], 3);
   return {
-    version: 3,
+    version: FORMAT,
     home: scan.home,
     orgId,
     sandboxes,
-    ghToken,
     items,
     manual: scan.manual,
     skipped: scan.items.filter((it) => !states.get(it.id)).map((it) => it.id),
@@ -285,14 +257,11 @@ function main() {
     const secrets = JSON.parse(readFileSync(secretsFile, 'utf8')).items;
     if (!Array.isArray(secrets)) throw new Error('metadata must be instabox secrets ls --json output');
     if (command === 'write') {
-      const sandboxes = [],
-        hosts = [];
+      const sandboxes = [];
       let value;
       while ((value = opt('--sandbox')) !== undefined) sandboxes.push(value);
-      while ((value = opt('--host')) !== undefined) hosts.push(value);
-      const delivery = opt('--delivery') || 'env';
       if (args.length) throw new Error('unknown write arguments');
-      process.stdout.write(writePlan(scan, { secrets, orgId, manifest, sandboxes, delivery, hosts }));
+      process.stdout.write(writePlan(scan, { secrets, orgId, manifest, sandboxes }));
     } else if (command === 'parse') {
       const limitFile = opt('--limits');
       const limits = limitFile ? JSON.parse(readFileSync(limitFile, 'utf8')) : {};

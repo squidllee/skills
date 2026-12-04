@@ -3,7 +3,7 @@ name: cafe-pr
 description: "Use when working with pull requests on a GitCafe-hosted repository via the cafe CLI: list, view, create, check out, diff, review (including inline comments), comment threads and replies, labels, merge readiness, merge, close, reviewers, and issue links. Do not use for GitHub or GitLab pull requests (use gh or glab), and read the cafe-cli skill first for the base contract."
 metadata:
   managed-by: gitcafe-cafe
-  cafe-version: 0.12.0
+  cafe-version: 0.13.0
   content-hash: sha256:d7d8858ccf171e060a35cdd6a5fef72de0751d893b0007a708471b97c55329a1
   short-description: GitCafe pull requests with the cafe CLI
 ---

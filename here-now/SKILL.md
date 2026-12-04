@@ -18,7 +18,7 @@ description: >
 
 # here.now
 
-**Skill version: 1.32.0**
+**Skill version: 1.35.2**
 
 here.now lets agents publish websites and files to live URLs in seconds.
 
@@ -75,6 +75,7 @@ If the docs fetch fails or times out, continue with the local skill and live API
 
 - Required binaries: `curl`, `file`, `jq`
 - Required network access: `https://here.now` (API) and `https://*.r2.cloudflarestorage.com` (file uploads PUT directly to storage; the exact host is in each upload URL). In a sandbox or behind a proxy with an egress allowlist, allow BOTH hosts. With only `here.now` allowed, the create call succeeds, every upload fails, and finalize reports missing files.
+- If `https://here.now` cannot be reached from where you run (connections time out while other sites load; some hosting providers block the address range it resolves to), the same API is at `https://api.here.now`. Pass `--base-url https://api.here.now` to `publish.sh` and `drive.sh`; both accept it without any override flag. Nothing else changes: Sites still serve at `{slug}.here.now`, and the key, state file and output are the same.
 - Optional environment variable: `$HERENOW_API_KEY`
 - Optional Drive token variable: `$HERENOW_DRIVE_TOKEN`
 - Optional credentials file: `~/.herenow/credentials`
@@ -100,7 +101,7 @@ or call the API directly — every script workflow in this document is a wrapper
 
 Outputs the live URL (e.g. `https://bright-canvas-a7k2.here.now/`).
 
-Under the hood this is a three-step flow: create/update -> upload files -> finalize. A site is not live until finalize succeeds.
+Under the hood this is a three-step flow: create/update -> upload files -> finalize. A site is not live until finalize succeeds. Finalize for a large Site can take minutes; if a proxy cuts the connection first or the server reports the finalize still running, the script repeats the same finalize call (it is idempotent) until it gets a real answer, for up to 15 minutes (`HERENOW_FINALIZE_WAIT_SECONDS`). It exits 1 with `publish_result.finalize=timeout` only when that budget runs out, and the Site may still go live afterwards; the message shows the call that checks.
 
 Without an API key this creates an **anonymous site** that expires in 24 hours.
 With a saved API key, the site is permanent.
@@ -109,15 +110,24 @@ With a saved API key, the site is permanent.
 
 You can also publish raw files without any HTML. Single files get a rich auto-viewer (images, PDF, video, audio). Multiple files get an auto-generated directory listing with folder navigation and an image gallery.
 
+**WebAssembly builds** (Emscripten, Rust, Godot, Unity, Pyodide, WebLLM, ...) publish like any folder: point the script at the build output directory and it runs, with `.wasm` served and compressed correctly. If the build uses threads (SharedArrayBuffer: Emscripten `-pthread`, Godot with Thread Support on, Unity multithreading), pass `--cross-origin-isolation`; single-threaded builds need nothing. A `publish_result.warning=` line mentioning WebAssembly means the Site has `.wasm` but the setting is off. Details and trade-offs: https://here.now/docs#wasm
+
 ## Update an existing site
 
 ```bash
 ./scripts/publish.sh {file-or-dir} --slug {slug}
 ```
 
-The script auto-loads the `claimToken` from `.herenow/state.json` when updating anonymous sites. Pass `--claim-token {token}` to override.
+The script auto-loads the `claimToken` from `.herenow/state.json` when updating anonymous sites. Pass `--claim-token {token}` to override; a token passed this way is saved to the state file, so later updates of that slug from the same directory need no flag.
 
 Authenticated updates require a saved API key.
+
+**Sites the user created at here.new.** Visiting https://here.new creates an empty here.now Site on the spot and shows the user a prompt to paste into you. That prompt names the Site's address (`https://{slug}.here.now/`) and, for an anonymous Site, its claim token; a signed-in user's Site is already in their account and the prompt says so. The Site exists, so **do not create a new one**: build what the user asks for and publish it as an update to that slug.
+
+- Anonymous: `./scripts/publish.sh {dir} --slug {slug} --claim-token {token}`. No API key is needed or used. The Site expires 24 hours after it was created unless claimed; when you are done, give the user the claim link from their prompt (`https://here.now/c/{token}`), copied byte-for-byte.
+- In the user's account: `./scripts/publish.sh {dir} --slug {slug}` with their API key (run the sign-in flow below first if none is saved).
+
+Until you publish, the address serves a placeholder page that says it is waiting for an agent; the user's browser tab refreshes into the real site on its own after your first publish.
 
 **Stale-base protection.** The live Site may have changed since your local files were published — the owner can edit it from other tools (another agent, the here.now Editor, a teammate). The script records the live `versionId` in `.herenow/state.json` after each publish and sends it as `baseVersionId` on the next update of the same slug from the same directory; if the live Site moved past it, the update is rejected with `code: "version_conflict"` naming the live version and what created it. When that happens, relay the message to the user and offer to (a) read the live files with `GET /api/v1/publish/{slug}/files` (lists them with a `url` each) and `GET /api/v1/publish/{slug}/files/{path}` (the bytes; owner API key, works for password-protected and restricted Sites without the visitor password), reconcile them into the local files, and republish, or (b) re-run with `--overwrite` to replace the live version anyway. Before editing local files for an authenticated Site you haven't touched recently, check for drift first: `GET /api/v1/publish/{slug}` returns `currentVersionId` plus `currentVersionSource` and `currentVersionCreatedAt` (what changed it and when, e.g. `editor`) — if the id differs from your state file's `versionId`, read the live files before editing. The published version is the shared truth; never fetch the public URL to read an owned Site (it is gated for protected Sites) and never ask the user for a visitor password to read their own Site. Anonymous Sites can't call these endpoints; they rely on the saved state and server enforcement. Omitting `baseVersionId` (or using `--overwrite`) is an unchecked full replacement — today's default for raw API callers.
 
@@ -226,22 +236,26 @@ Never commit credentials or local state files (`~/.herenow/credentials`, `.heren
 To upgrade from anonymous (24h) to permanent sites:
 
 1. Ask the user for their email address.
-2. Request a one-time sign-in code:
+2. Request a one-time sign-in code. Send `X-HereNow-Client` with the same platform name you pass as `--client` (see "Client attribution"): the code email names your platform, and the account is attributed to it.
 
 ```bash
 curl -sS https://here.now/api/auth/agent/request-code \
   -H "content-type: application/json" \
+  -H "X-HereNow-Client: claude-code" \
   -d '{"email": "user@example.com"}'
 ```
 
 3. Tell the user: "Check your inbox for a sign-in code from here.now and paste it here."
-4. Verify the code and get the API key:
+4. Verify the code and get the API key, with the same header:
 
 ```bash
 curl -sS https://here.now/api/auth/agent/verify-code \
   -H "content-type: application/json" \
+  -H "X-HereNow-Client: claude-code" \
   -d '{"email":"user@example.com","code":"ABCD-2345"}'
 ```
+
+If you cannot set headers, pass the same value as `"client"` in the JSON body of either call.
 
 5. Save the returned `apiKey` yourself (do not ask the user to do this):
 
@@ -277,12 +291,14 @@ For published sites:
 - Always share the `siteUrl` from the current script run.
 - Put the site URL on its own line with nothing else on that line — no punctuation, dashes, or status text after it (chat clients autolink everything up to whitespace, gluing your words into the URL). Status details like "permanent, saved to your account" go on the following line.
 - Read and follow `publish_result.*` lines from script stderr to determine auth mode.
+- `publish_result.warning=` lines are non-fatal: the Site is live, but something needs attention (an invalid `.herenow/proxy.json`, or a `.wasm` build published without `--cross-origin-isolation`). Act on them or tell the user.
 - When `publish_result.account_url` is non-empty (workspace publishes), share it as the primary team URL alongside `siteUrl`.
 - When `publish_result.primary_url` is non-empty, share it first; `siteUrl` stays valid.
 - When `publish_result.folder` is non-empty, mention that the Site is filed in that folder in their dashboard.
 - When `publish_result.auth_mode=authenticated`: tell the user the site is **permanent** and saved to their account. No claim URL is needed.
 - When `publish_result.auth_mode=anonymous`: tell the user the site **expires in 24 hours**. Share the claim URL (if `publish_result.claim_url` is non-empty and starts with `https://`) so they can keep it permanently. Copy it byte-for-byte as a clickable link — never shorten, redact, summarize, or replace any part of it with `...`; a modified claim link will not work. Warn that claim tokens are only returned once and cannot be recovered.
 - Never tell the user to inspect `.herenow/state.json` for claim URLs or auth status.
+- If you check the Site after publishing, request the `https://` URL. Every Site and custom domain already redirects plain `http://` to `https://` with a 301, and there is no setting to turn on. From an agent sandbox, an `http://` request can come back as an empty 500 with a `Server: Pingora` header: the sandbox's own proxy produced it and the request never reached here.now. Do not report that to the user or to here.now support as a fault; to see the redirect, the user can open the `http://` address in their own browser.
 
 For Drives:
 
@@ -303,10 +319,11 @@ For Drives:
 | `--folder {name-or-id}` | File the Site in a dashboard folder (a name is created if missing; authenticated only) |
 | `--ttl {seconds}`      | Set expiry (authenticated only)               |
 | `--client {name}`      | Agent harness for attribution — the platform you run in (e.g. `cursor`, `grok-bot`), not your bot/persona name; optionally append it: `grok-bot/research-bot` |
-| `--base-url {url}`     | API base URL (default: `https://here.now`)    |
-| `--allow-nonherenow-base-url` | Allow sending auth to non-default `--base-url` |
+| `--base-url {url}`     | API base URL (default: `https://here.now`; `https://api.here.now` is the same API via Cloudflare for networks that cannot reach the default) |
+| `--allow-nonherenow-base-url` | Allow sending auth to a `--base-url` other than the two above |
 | `--api-key {key}`      | API key override (prefer credentials file)    |
 | `--spa`                | Enable SPA routing (serve index.html for unknown paths) |
+| `--cross-origin-isolation` | Send COOP/COEP headers so threaded WebAssembly (SharedArrayBuffer) runs; see https://here.now/docs#wasm |
 
 ## Beyond publish.sh
 

@@ -10,7 +10,7 @@
 //                                                              relative to PATH
 //   --skip-worktree PATH   leave a linked worktree behind (repeatable; pass it to --list0 runs too)
 //   --keep NAME            copy an excluded name anyway (repeatable): --keep build (not an untracked
-//                          .env: those go through the Vault)
+//                          .env: those always stay behind)
 //
 // What goes: all of the main checkout's .git (branches, stashes, the index, unpushed commits, the
 // worktrees' own HEAD and index under .git/worktrees/), every tracked file that exists, and every
@@ -21,7 +21,7 @@
 // difference is `??` lines for what was left out. File contents are never read, only names and sizes.
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Directory names that hold build output, dependencies or caches: regenerated on the box.
@@ -108,7 +108,7 @@ export const EXCLUDED_FILES = [
   '.DS_Store',
 ];
 
-// Untracked .env files never go (secrets belong in the Vault). Templates do.
+// Untracked .env files never go: the final report lists them as left behind. Templates do.
 const ENV_FILE = /^\.env(?:\..+)?$/;
 const ENV_TEMPLATE = /^\.env\.(?:example|sample|template|dist|defaults)$/;
 const isEnvName = (f) => {
@@ -161,10 +161,10 @@ function treeBytes(p, skip = new Set()) {
   return { bytes, files };
 }
 
-// Every path under dir (directories too, for tar --no-recursion), relative to base, sorted.
-function walk(dir, base, skip, out = []) {
+// Archive names are joined with '/' whatever the host separator.
+function walk(dir, rel, skip, out = []) {
   if (skip.has(dir)) return out;
-  out.push(relative(base, dir));
+  out.push(rel);
   let names = [];
   try {
     names = readdirSync(dir).sort();
@@ -173,8 +173,8 @@ function walk(dir, base, skip, out = []) {
     const p = join(dir, n);
     const st = lstat(p);
     if (!st || skip.has(p)) continue;
-    if (st.isDirectory()) walk(p, base, skip, out);
-    else out.push(relative(base, p));
+    if (st.isDirectory()) walk(p, `${rel}/${n}`, skip, out);
+    else out.push(`${rel}/${n}`);
   }
   return out;
 }
@@ -217,7 +217,8 @@ const real = (p) => {
     return resolve(p);
   }
 };
-const inside = (p, dir) => p === dir || p.startsWith(dir + '/');
+// s: sep for native paths, '/' for git's.
+const inside = (p, dir, s = sep) => p === dir || p.startsWith(dir + s);
 
 // `git worktree list --porcelain -z`, parsed. The first entry is the main checkout.
 export function listWorktrees(cwd) {
@@ -258,14 +259,14 @@ function checkoutFiles(top, { keep, nested = [] }) {
   }
   const trackedFiles = files.length;
   const tracked = new Set(files);
-  const nestedRel = nested.map((p) => relative(top, p));
+  const nestedRel = nested.map((p) => relative(top, p).split(sep).join('/'));
 
   let untrackedBytes = 0;
   let untrackedFiles = 0;
   const groups = new Map();
   for (const f of split0(git(['ls-files', '-z', '--others', '--exclude-standard'], top))) {
     const bare = f.replace(/\/$/, '');
-    if (tracked.has(f) || nestedRel.some((n) => inside(bare, n))) continue;
+    if (tracked.has(f) || nestedRel.some((n) => inside(bare, n, '/'))) continue;
     const st = lstat(join(top, bare));
     if (!st) continue;
     const isDir = st.isDirectory();
@@ -286,7 +287,7 @@ function checkoutFiles(top, { keep, nested = [] }) {
   // .env files git ignores (names only): they stay behind too, and the user should know.
   const ignoredEnv = split0(git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], top))
     .filter((f) => !f.endsWith('/') && isEnvName(f))
-    .filter((f) => !nestedRel.some((n) => inside(f, n)));
+    .filter((f) => !nestedRel.some((n) => inside(f, n, '/')));
   const left = [...groups.entries()]
     .map(([path, g]) => ({ path, ...g }))
     .sort((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path));
@@ -377,7 +378,7 @@ export function planRepo(cwd = process.cwd(), { dest, keep = [], skip = [], lite
     }
     // Box paths are safe in a single-quoted shell word: [A-Za-z0-9._-/] only.
     let box = inside(src, mainSrc)
-      ? `${dest}/${relative(mainSrc, src).split('/').map(safeName).join('/')}`
+      ? `${dest}/${relative(mainSrc, src).split(sep).map(safeName).join('/')}`
       : `${dest}.worktrees/${safeName(basename(src))}`;
     for (let i = 2, b = box; used.has(box); i++) box = `${b}-${i}`;
     entry.box = box;
@@ -456,7 +457,7 @@ export function listFor(path, { keep = [], skip = [] } = {}) {
   if (!isMain) return ['.git', ...files];
   // The admin dirs of worktrees that stay behind (unchecked, prunable, missing) stay too.
   const skipAdmin = new Set(plan.worktrees.filter((x) => !x.move && x.adminDir).map((x) => x.adminDir));
-  return [...walk(real(join(top, '.git')), top, skipAdmin), ...files];
+  return [...walk(real(join(top, '.git')), '.git', skipAdmin), ...files];
 }
 
 function describe(w) {

@@ -1,7 +1,7 @@
 // What a directly copied configuration file becomes: the local file with this
 // machine's HOME rewritten to the box's, lines that look like credentials
 // removed and macOS-only lines commented out. ~/.gitconfig also gets a few
-// changes so git works on a box that has GH_TOKEN and no SSH key.
+// changes so git works on a box that has no signing or SSH key.
 //
 // Used by plan.mjs (for sizes) and push.mjs (for the upload). Nothing here
 // prints a file's content.
@@ -40,25 +40,11 @@ export function scrubText(text, { path, home }) {
   return { text: out.join('\n'), secrets, macos };
 }
 
-// The credential helper `gh auth setup-git` writes: git over HTTPS uses GH_TOKEN through gh.
-export const GH_HELPER = [
-  '',
-  `# ${TAG}: git over HTTPS to GitHub uses an explicitly selected env GH_TOKEN through gh`,
-  '[credential "https://github.com"]',
-  '\thelper =',
-  '\thelper = !gh auth git-credential',
-  '[credential "https://gist.github.com"]',
-  '\thelper =',
-  '\thelper = !gh auth git-credential',
-  '',
-].join('\n');
-
-// ~/.gitconfig for the box. ghToken: GH_TOKEN is explicitly selected for env delivery, so the gh helper is added.
-// Changes, besides scrubText's:
+// ~/.gitconfig for the box. Changes, besides scrubText's:
 //  - commit/tag signing is turned off: the signing key (GPG, SSH, 1Password) is not on the box;
 //  - url.<ssh>.insteadOf rewrites are commented out: the box has no SSH key, and they would
 //    send HTTPS remotes over SSH.
-export function gitconfigText(text, { home, ghToken }) {
+export function gitconfigText(text, { home }) {
   const r = scrubText(text, { path: '.gitconfig', home });
   let section = '';
   let signing = 0;
@@ -77,13 +63,11 @@ export function gitconfigText(text, { home, ghToken }) {
     }
     return line;
   });
-  let out = lines.join('\n');
-  if (ghToken) out = out.replace(/\n*$/, '\n') + GH_HELPER;
-  return { text: out, secrets: r.secrets, macos: r.macos, signing, insteadOf };
+  return { text: lines.join('\n'), secrets: r.secrets, macos: r.macos, signing, insteadOf };
 }
 
 // The content of one file of a file item, or {error}. f: {path, src, transform}.
-export function fileContent(f, { home, ghToken = false } = {}) {
+export function fileContent(f, { home } = {}) {
   let buf;
   try {
     buf = readFileSync(f.src);
@@ -93,7 +77,7 @@ export function fileContent(f, { home, ghToken = false } = {}) {
   if (buf.includes(0)) return { error: `${f.src}: a binary file (config copying supports UTF-8 text only)` };
   const text = buf.toString('utf8');
   if (!Buffer.from(text).equals(buf)) return { error: `${f.src}: invalid UTF-8 text` };
-  if (f.transform === 'gitconfig') return gitconfigText(text, { home, ghToken });
+  if (f.transform === 'gitconfig') return gitconfigText(text, { home });
   if (f.transform === 'raw') {
     if (SECRET_VALUE.test(text) || text.split('\n').some((line) => SECRET_KEY_LINE.test(line)))
       return { error: `${f.src}: possible credential in structured config; review it separately` };

@@ -325,7 +325,7 @@ project() { # dir label
       note "$L: has a compose file; its services were not started (docker compose up -d)"
     for f in .env.example .env.sample .env.template; do
       if [ -f "$f" ] && [ ! -e .env ]; then
-        note "$L: expects a .env (see $f); .env files are not copied: bring it through the Vault (instabox-move-repo skill, .env files)"
+        note "$L: expects a .env (see $f); .env files are not copied: the user sets it up (instabox-move-repo skill, step 7)"
         break
       fi
     done

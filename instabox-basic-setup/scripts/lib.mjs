@@ -3,7 +3,6 @@
 // The one rule every function here keeps: a credential's value is never
 // returned to the agent, stored in a file or printed. Code that looks at a
 // secret returns names, places and sizes only.
-import { isIP } from 'node:net';
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -38,50 +37,56 @@ export const SECRET_VALUE = new RegExp(
 export const SECRET_KEY_LINE =
   /(?:^|[\s{,;:])["']?[\w.-]*(?:token|password|passwd|secret|api[_-]?key|apikey|_auth|authorization|extraheader|private[_-]?key)[\w.-]*["']?\s*[=:]\s*["']?(?![0-9.]+\b|true\b|false\b)[^\s"',}]/i;
 
-// Model-provider and developer-service tokens: moved by default when found. Any other
-// credential-looking variable exported in a shell file is listed unchecked.
-export const WELL_KNOWN = new Set([
-  'GH_TOKEN',
-  'GITHUB_TOKEN',
-  'CLAUDE_CODE_OAUTH_TOKEN',
-  'ANTHROPIC_API_KEY',
-  'OPENAI_API_KEY',
-  'GEMINI_API_KEY',
-  'GOOGLE_API_KEY',
-  'GOOGLE_GENERATIVE_AI_API_KEY',
-  'OPENROUTER_API_KEY',
-  'GROQ_API_KEY',
-  'MISTRAL_API_KEY',
-  'DEEPSEEK_API_KEY',
-  'XAI_API_KEY',
-  'TOGETHER_API_KEY',
-  'FIREWORKS_API_KEY',
-  'PERPLEXITY_API_KEY',
-  'COHERE_API_KEY',
-  'VOYAGE_API_KEY',
-  'REPLICATE_API_TOKEN',
-  'ELEVENLABS_API_KEY',
-  'TAVILY_API_KEY',
-  'EXA_API_KEY',
-  'FIRECRAWL_API_KEY',
-  'BRAVE_API_KEY',
-  'PINECONE_API_KEY',
-  'HF_TOKEN',
-  'HUGGING_FACE_HUB_TOKEN',
-  'NPM_TOKEN',
-  'VERCEL_TOKEN',
-  'NETLIFY_AUTH_TOKEN',
-  'CLOUDFLARE_API_TOKEN',
-  'SUPABASE_ACCESS_TOKEN',
-  'FLY_API_TOKEN',
-  'RAILWAY_TOKEN',
-  'RENDER_API_KEY',
-  'NEON_API_KEY',
-  'SENTRY_AUTH_TOKEN',
-  'LINEAR_API_KEY',
-  'GITLAB_TOKEN',
-  'DIGITALOCEAN_ACCESS_TOKEN',
-]);
+// The tokens this skill saves, each with the HTTPS API hosts its usual client sends it to in a
+// request header. The box gets a placeholder and the outbound proxy fills in the token only for
+// these hosts. A token whose client signs with it, sends it in a body or URL, or talks to hosts
+// that cannot be named exactly is left out: the scan lists it as a manual step.
+// FORMAT is the scan and approved-selection format. 5: proxy-only Secrets, hosts from
+// TOKEN_HOSTS, GitHub tokens also for github.com (git over HTTPS). Older files approved env
+// delivery or fewer hosts; they are refused, never reinterpreted, so an approval cannot widen a
+// credential's reach.
+export const FORMAT = 5;
+
+export const TOKEN_HOSTS = new Map(
+  Object.entries({
+    GH_TOKEN: ['api.github.com', 'github.com'],
+    GITHUB_TOKEN: ['api.github.com', 'github.com'],
+    ANTHROPIC_API_KEY: ['api.anthropic.com'],
+    OPENAI_API_KEY: ['api.openai.com'],
+    GEMINI_API_KEY: ['generativelanguage.googleapis.com'],
+    GOOGLE_API_KEY: ['generativelanguage.googleapis.com'],
+    GOOGLE_GENERATIVE_AI_API_KEY: ['generativelanguage.googleapis.com'],
+    OPENROUTER_API_KEY: ['openrouter.ai'],
+    GROQ_API_KEY: ['api.groq.com'],
+    MISTRAL_API_KEY: ['api.mistral.ai'],
+    DEEPSEEK_API_KEY: ['api.deepseek.com'],
+    XAI_API_KEY: ['api.x.ai'],
+    TOGETHER_API_KEY: ['api.together.ai', 'api.together.xyz'],
+    FIREWORKS_API_KEY: ['api.fireworks.ai'],
+    PERPLEXITY_API_KEY: ['api.perplexity.ai'],
+    COHERE_API_KEY: ['api.cohere.ai', 'api.cohere.com'],
+    VOYAGE_API_KEY: ['api.voyageai.com'],
+    REPLICATE_API_TOKEN: ['api.replicate.com'],
+    ELEVENLABS_API_KEY: ['api.elevenlabs.io'],
+    TAVILY_API_KEY: ['api.tavily.com'],
+    EXA_API_KEY: ['api.exa.ai'],
+    FIRECRAWL_API_KEY: ['api.firecrawl.dev'],
+    BRAVE_API_KEY: ['api.search.brave.com'],
+    HF_TOKEN: ['huggingface.co', 'router.huggingface.co'],
+    HUGGING_FACE_HUB_TOKEN: ['huggingface.co', 'router.huggingface.co'],
+    NPM_TOKEN: ['registry.npmjs.org'],
+    VERCEL_TOKEN: ['api.vercel.com'],
+    NETLIFY_AUTH_TOKEN: ['api.netlify.com'],
+    CLOUDFLARE_API_TOKEN: ['api.cloudflare.com'],
+    SUPABASE_ACCESS_TOKEN: ['api.supabase.com'],
+    RENDER_API_KEY: ['api.render.com'],
+    NEON_API_KEY: ['console.neon.tech'],
+    SENTRY_AUTH_TOKEN: ['sentry.io'],
+    LINEAR_API_KEY: ['api.linear.app'],
+    GITLAB_TOKEN: ['gitlab.com'],
+    DIGITALOCEAN_ACCESS_TOKEN: ['api.digitalocean.com'],
+  }),
+);
 
 // Reserved Secret variable names (internal/secrets/validate.go).
 const RESERVED = new Set([
@@ -206,28 +211,6 @@ export function configPathOK(p) {
   return p.split('/').every((c) => c !== '' && c !== '.' && !c.startsWith('..'));
 }
 
-export function deliveryPolicy(delivery, hosts = []) {
-  if (!['env', 'proxy'].includes(delivery) || !Array.isArray(hosts)) throw new Error('delivery must be env or proxy');
-  if (delivery === 'env' && hosts.length) throw new Error('env delivery cannot enforce hosts; use -');
-  if (delivery === 'proxy' && (!hosts.length || hosts.length > 32))
-    throw new Error('proxy delivery requires 1-32 exact hosts');
-  const normalized = hosts.map((name) => {
-    if (typeof name !== 'string') throw new Error('hosts must be exact public DNS names');
-    const h = name.toLowerCase().replace(/\.$/, '');
-    if (
-      h.length > 253 ||
-      !h.includes('.') ||
-      isIP(h) ||
-      /(?:^|\.)(?:local|localhost)$/.test(h) ||
-      h.split('.').some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
-    ) {
-      throw new Error('hosts must be exact public DNS names without a scheme, port, path, IP address or wildcard');
-    }
-    return h;
-  });
-  return { delivery, hosts: [...new Set(normalized)].sort() };
-}
-
 export function validID(s) {
   return typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(s);
 }
@@ -237,7 +220,6 @@ export function secretIdentity(s) {
     name: s.name,
     orgId: s.orgId,
     version: s.version,
-    delivery: s.delivery,
     hosts: [...(s.hosts || [])].sort(),
   };
 }

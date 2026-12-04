@@ -3,8 +3,8 @@ name: cafe-cli
 description: "Core contract for driving the cafe CLI against a GitCafe forge (a self-hosted Git platform; default host git.cafe). Use before running any cafe command: invocation policy, output formats, auth bootstrap, repository context, and error handling. The cafe-pr, cafe-issues, cafe-stacks, cafe-admin, and cafe-api skills build on this one. Do not use for repositories hosted on GitHub or GitLab; use gh or glab there. A repository is GitCafe-hosted when its remote points at a GitCafe host or the user says so."
 metadata:
   managed-by: gitcafe-cafe
-  cafe-version: 0.12.0
-  content-hash: sha256:3a3dccd647c6b5c3ed13a0b020abc82b072126203fab99b03a30dc2aa4868800
+  cafe-version: 0.13.0
+  content-hash: sha256:de19e7433d5790ddefc6a6e41dce8c50e5fb1ef0c82ee4ba95c447ab433893ac
   short-description: Drive the cafe CLI against a GitCafe forge
 ---
 
@@ -63,9 +63,6 @@ cafe auth status
 - `cafe auth login` runs a browser device flow and needs a human. If auth is
   missing (a 401 or `AUTHENTICATION_REQUIRED`), ask the user to run it
   themselves; do not attempt it.
-- Users upgrading from the old `api.gitcafe.dev` default can run
-  `cafe legacy migrate`. It copies their login to `git.cafe`, configures the
-  canonical Git credential helper, and preserves the legacy login.
 - Long-lived tokens come from `cafe auth token create --name <name>`; the
   default scope set is narrower than a login (repo contents and attachments,
   pr, issue and comment write).

@@ -13,7 +13,8 @@ import {
   MACOS_ONLY,
   SECRET_VALUE,
   FILE_MAX_VALUE,
-  WELL_KNOWN,
+  FORMAT,
+  TOKEN_HOSTS,
   hasCommand,
   isMain,
   isSecretName,
@@ -76,7 +77,6 @@ function scanTokens({ home, env, procEnv }) {
     byName.set(name, item);
     items.push(item);
   };
-  const reserved = new Set();
 
   // gh: the token gh keeps (keychain or hosts.yml), read with `gh auth token` at push time.
   if (hasCommand('gh', env)) {
@@ -84,42 +84,54 @@ function scanTokens({ home, env, procEnv }) {
     if (st.ok) {
       const who = (st.stdout + st.stderr).match(/account (\S+)/)?.[1] || null;
       add('GH_TOKEN', { type: 'cmd', argv: ['gh', 'auth', 'token', '--hostname', 'github.com'] }, '`gh auth token`', {
-        note: `${who ? `GitHub account ${who}; ` : ''}gh, and git over HTTPS to GitHub, use it on the box`,
+        note: `${who ? `GitHub account ${who}; ` : ''}gh uses it on the box; git over HTTPS needs its own sign-in`,
       });
     }
   }
 
-  // Shell startup files: exported tokens.
+  // Shell startup files: exported tokens. Only names in TOKEN_HOSTS can be saved; any other
+  // credential-looking export is a manual step.
+  const listed = new Set();
+  const listManual = (name, place, why, todo) => {
+    if (listed.has(name)) return;
+    listed.add(name);
+    manual.push({ what: `${name} (${place})`, why, todo });
+  };
   for (const f of SHELL_RC) {
     const text = readText(join(home, f));
     if (text === null) continue;
     for (const a of shellAssignments(text)) {
-      if (!WELL_KNOWN.has(a.name) && !isSecretName(a.name) && !a.secretValue) continue;
+      if (!TOKEN_HOSTS.has(a.name) && !isSecretName(a.name) && !a.secretValue) continue;
+      const place = `~/${f}:${a.line}`;
       if (!secretNameOK(a.name)) {
-        if (!reserved.has(a.name)) {
-          reserved.add(a.name);
-          manual.push({
-            what: `${a.name} (~/${f}:${a.line})`,
-            why: 'Secrets reserve this variable name for sandbox or trust configuration',
-            todo: `if a box needs it, set it there by hand`,
-          });
-        }
+        listManual(
+          a.name,
+          place,
+          'Secrets reserve this variable name for sandbox or trust configuration',
+          'if a box needs it, set it there by hand',
+        );
+        continue;
+      }
+      if (!TOKEN_HOSTS.has(a.name)) {
+        listManual(
+          a.name,
+          place,
+          'this skill does not know which HTTPS API hosts it is for',
+          `if its client sends it in an HTTPS header, \`instabox secrets set ${a.name} --org <org> --host <api-host>\` and select it on the box; other credentials need their own setup there`,
+        );
         continue;
       }
       const extra = {};
       if (a.keychain) {
         extra.checked = false;
         extra.reason = 'your shell reads it from the macOS keychain: checking it runs that lookup once, at push time';
-      } else if (!WELL_KNOWN.has(a.name)) {
-        extra.checked = false;
-        extra.reason = 'not a well-known model or service token: check it only for the org and sandboxes in the plan';
       }
-      add(a.name, { type: 'rc', file: join(home, f), name: a.name }, `~/${f}:${a.line}`, extra);
+      add(a.name, { type: 'rc', file: join(home, f), name: a.name }, place, extra);
     }
   }
-  // Well-known tokens in the environment the scan runs in (set some other way than a shell file).
+  // Known tokens in the environment the scan runs in (set some other way than a shell file).
   for (const name of Object.keys(procEnv).sort()) {
-    if (!WELL_KNOWN.has(name) || !procEnv[name]) continue;
+    if (!TOKEN_HOSTS.has(name) || !procEnv[name]) continue;
     add(name, { type: 'env', name }, 'this shell’s environment');
   }
 
@@ -127,23 +139,20 @@ function scanTokens({ home, env, procEnv }) {
     manual.push({
       what: 'GitHub token (GH_TOKEN)',
       why: hasCommand('gh', env) ? 'gh is not signed in on this machine' : 'gh is not installed on this machine',
-      todo: 'sign in here with `gh auth login` and run this again; or put a token in yourself: `instabox secrets set GH_TOKEN --org <org> --delivery env` (it prompts without echo)',
+      todo: 'sign in here with `gh auth login` and run this again; or put a token in yourself: `instabox secrets set GH_TOKEN --org <org> --host api.github.com --host github.com` (it prompts without echo)',
     });
-  if (!byName.has('CLAUDE_CODE_OAUTH_TOKEN'))
-    manual.push({
-      what: 'Claude Code sign-in (CLAUDE_CODE_OAUTH_TOKEN)',
-      why: 'not found in your shell files; the sign-in on this machine is in the macOS keychain, and is never read',
-      todo:
-        'run `claude setup-token` yourself, then `instabox secrets set CLAUDE_CODE_OAUTH_TOKEN --org <org> --delivery env` and paste it at the prompt' +
-        (byName.has('ANTHROPIC_API_KEY')
-          ? ' (or skip it: ANTHROPIC_API_KEY is in the plan, and Claude Code uses that)'
-          : '; or `claude`, then /login, on each box'),
-    });
+  manual.push({
+    what: 'Claude Code sign-in',
+    why: 'the sign-in on this machine is in the macOS keychain, and is never read',
+    todo: byName.has('ANTHROPIC_API_KEY')
+      ? 'skip it: ANTHROPIC_API_KEY is in the plan, and Claude Code uses that; or run `claude`, then /login, on each box'
+      : 'run `claude`, then /login, on each box',
+  });
   if (!byName.has('OPENAI_API_KEY') && (hasCommand('codex', env) || statOrNull(join(home, '.codex'))))
     manual.push({
       what: 'Codex sign-in',
       why: 'no OPENAI_API_KEY in your shell files; a ChatGPT sign-in cannot be copied (its refresh token rotates)',
-      todo: 'on each box: `codex login --device-auth`; or `instabox secrets set OPENAI_API_KEY --org <org> --delivery env`, then select it explicitly for each intended sandbox',
+      todo: 'on each box: `codex login --device-auth`; or `instabox secrets set OPENAI_API_KEY --org <org> --host api.openai.com`, then select it on each box',
     });
   return { items, manual };
 }
@@ -259,7 +268,7 @@ export function scan(opts = {}) {
   const home = resolve(opts.home || env.HOME);
   const tokens = scanTokens({ home, env, procEnv: opts.procEnv || env });
   const items = [...tokens.items, ...scanGit({ home, env }), ...scanEditor({ home })];
-  return { version: 3, home, platform: opts.platform || process.platform, items, manual: tokens.manual };
+  return { version: FORMAT, home, platform: opts.platform || process.platform, items, manual: tokens.manual };
 }
 
 function main() {

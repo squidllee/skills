@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Save reviewed org Secrets, select them for named sandboxes, and copy ordinary
-// config files separately. Credential values are held only in memory/stdin.
+// Save reviewed org Secrets for their registry hosts, select them for named sandboxes, and copy
+// ordinary config files separately. Credential values are held only in memory/stdin.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,8 @@ import {
   FILE_MAX_VALUE,
   FILE_MAX_TOTAL,
   configPathOK,
-  deliveryPolicy,
+  FORMAT,
+  TOKEN_HOSTS,
   human,
   isMain,
   run,
@@ -107,8 +108,8 @@ function validSource(it, home) {
 }
 
 function checkSelection(sel) {
-  if (sel.version !== 3 || Object.hasOwn(sel, 'selector'))
-    throw new Error('legacy selection format is retired; scan and approve a new org Secret plan');
+  if (sel.version !== FORMAT || Object.hasOwn(sel, 'selector'))
+    throw new Error('this selection was approved in an older format; scan and approve a new org Secret plan');
   if (
     !validID(sel.orgId) ||
     !Array.isArray(sel.sandboxes) ||
@@ -124,12 +125,15 @@ function checkSelection(sel) {
     if (ids.has(it.id)) throw new Error('duplicate selection ID');
     ids.add(it.id);
     if (it.kind === 'env') {
-      if (!secretNameOK(it.name) || names.has(it.name) || !validSource(it, sel.home) || !Object.hasOwn(it, 'expected'))
+      if (
+        !TOKEN_HOSTS.has(it.name) ||
+        !secretNameOK(it.name) ||
+        names.has(it.name) ||
+        !validSource(it, sel.home) ||
+        !Object.hasOwn(it, 'expected')
+      )
         throw new Error('invalid Secret selection or source');
       names.add(it.name);
-      const policy = deliveryPolicy(it.delivery, it.hosts);
-      if (JSON.stringify(policy.hosts) !== JSON.stringify(it.hosts))
-        throw new Error('hosts must use the normalized policy from the approved plan');
     } else if (it.kind === 'file') {
       if (!sel.sandboxes.length || !Array.isArray(it.files))
         throw new Error('config copying needs explicit sandbox IDs');
@@ -191,7 +195,7 @@ export function push(
       if (sel.items.some((it) => it.kind === 'file') && box.state !== 'running')
         throw new Error(`${id}: start the sandbox before copying config files`);
       const selection = json(['secrets', 'show', id]);
-      if (!Array.isArray(selection.envSecrets) || (selection.secrets !== 'all' && !Array.isArray(selection.secrets)))
+      if (selection.secrets !== 'all' && !Array.isArray(selection.secrets))
         throw new Error('sandbox returned invalid Secret selections');
       return box;
     });
@@ -211,7 +215,6 @@ export function push(
 
   const tokens = [],
     files = [];
-  const ghToken = sel.items.some((it) => it.kind === 'env' && it.name === 'GH_TOKEN' && it.delivery === 'env');
   const rcNames = new Map(),
     rcValues = new Map();
   for (const it of sel.items)
@@ -229,13 +232,13 @@ export function push(
         typeof value !== 'string' ||
         value.includes('\0') ||
         Buffer.byteLength(value) > SECRET_MAX_VALUE ||
-        (it.delivery === 'proxy' && /[\x00-\x08\x0a-\x1f\x7f]/.test(value))
+        /[\x00-\x08\x0a-\x1f\x7f]/.test(value)
       )
-        return fail(`${it.name}: could not prepare a valid ${it.delivery} value; nothing written`);
-      tokens.push({ item: it, value });
+        return fail(`${it.name}: could not prepare a valid header value; nothing written`);
+      tokens.push({ item: it, hosts: TOKEN_HOSTS.get(it.name), value });
     } else {
       for (const f of it.files) {
-        const got = fileContent(f, { home: sel.home, ghToken });
+        const got = fileContent(f, { home: sel.home });
         if (got.error || Buffer.byteLength(got.text) > FILE_MAX_VALUE)
           return fail(`~/${f.path}: config could not be prepared; nothing written`);
         files.push({ path: f.path, text: got.text });
@@ -267,11 +270,11 @@ export function push(
 
   const manifest = readManifest(manifestPath);
   let ok = true;
-  for (const { item, value } of tokens) {
+  for (const { item, hosts, value } of tokens) {
     const r = {
       name: item.name,
       kind: 'secret',
-      delivery: item.delivery,
+      hosts,
       bytes: Buffer.byteLength(value),
       status: dryRun ? 'would save' : 'failed',
     };
@@ -284,9 +287,7 @@ export function push(
         item.name,
         '--org',
         sel.orgId,
-        '--delivery',
-        item.delivery,
-        ...item.hosts.flatMap((h) => ['--host', h]),
+        ...hosts.flatMap((h) => ['--host', h]),
         '--json',
       ];
       const response = run(args, { env, input: value + '\n' });
@@ -298,8 +299,7 @@ export function push(
           saved.orgId !== sel.orgId ||
           !saved.id ||
           !Number.isSafeInteger(saved.version) ||
-          saved.delivery !== item.delivery ||
-          JSON.stringify(deliveryPolicy(saved.delivery, saved.hosts || []).hosts) !== JSON.stringify(item.hosts)
+          JSON.stringify(unique(saved.hosts || [])) !== JSON.stringify(unique(hosts))
         )
           throw new Error();
         r.status = 'saved';
@@ -310,7 +310,7 @@ export function push(
       }
     }
     log(
-      `${r.status} ${item.name} (${item.delivery}${item.hosts.length ? ', ' + item.hosts.join(',') : ''}, ${r.bytes} bytes) in ${sel.orgId}`,
+      `${r.status} ${item.name} (for ${hosts.join(',')}, ${r.bytes} bytes) in ${sel.orgId}`,
     );
   }
   if (!dryRun && tokens.length) saveManifest(manifestPath, manifest);
@@ -333,17 +333,14 @@ export function push(
     try {
       if (tokens.length) {
         const current = json(['secrets', 'show', box.id]);
-        const envNames = tokens.filter((t) => t.item.delivery === 'env').map((t) => t.item.name);
-        const proxyNames = tokens.filter((t) => t.item.delivery === 'proxy').map((t) => t.item.name);
-        const flags = [];
-        if (envNames.length) flags.push('--env-secrets', JSON.stringify(unique([...current.envSecrets, ...envNames])));
-        if (proxyNames.length && current.secrets !== 'all')
-          flags.push('--secrets', JSON.stringify(unique([...current.secrets, ...proxyNames])));
-        if (flags.length) json(['secrets', 'select', box.id, ...flags]);
+        if (current.secrets !== 'all') {
+          const names = unique([...current.secrets, ...tokens.map((t) => t.item.name)]);
+          json(['secrets', 'select', box.id, '--secrets', JSON.stringify(names)]);
+        }
         if (box.state === 'running') {
           const refreshed = json(['secrets', 'push', box.id]);
           if (refreshed.guest?.state !== 'applied')
-            throw new Error('guest delivery is pending or failed; inspect secrets show and retry');
+            throw new Error('the box has not applied the Secret selection; inspect secrets show and retry');
         }
       }
       if (files.length) {
@@ -377,7 +374,7 @@ export function push(
       }
       result.status = 'configured';
       log(
-        `configured ${box.id}${box.state === 'running' ? '; existing application processes may need a restart' : '; Secret delivery waits for the next start'}`,
+        `configured ${box.id}${box.state === 'running' ? '; existing application processes may need a restart' : '; the Secret selection applies at the next start'}`,
       );
     } catch (e) {
       ok = false;
@@ -412,7 +409,7 @@ function main() {
     );
   if (selection.leftover?.length)
     console.log(
-      `Previously saved and left unchanged: ${selection.leftover.join(' ')}. Remove only if intended: instabox secrets rm NAME --org ORG.`,
+      `Previously saved and left unchanged: ${selection.leftover.join(' ')}. Remove only if intended: instabox secrets rm --yes NAME --org ORG.`,
     );
   process.exit(result.code);
 }
