@@ -9,7 +9,7 @@ Separate the user-facing main session from execution noise. Keep the main sessio
 
 ## Roles
 
-- **Main session.** The main session talks to the user. It shows only pending user actions and final results, so it updates only when the user needs to act or the work finishes.
+- **Main session.** You, the agent reading this skill, are the main session that talks to the user. It shows only pending user actions and final results, so it updates only when the user needs to act or the work finishes.
 - **Orchestrator subagent.** The orchestrator runs scripts, tests, and worker subagents. It handles retries, failures, and worker completions.
 
 ## Rules
