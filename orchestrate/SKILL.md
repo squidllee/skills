@@ -19,3 +19,4 @@ Separate the user-facing main session from execution noise. Keep the main sessio
 3. **Send user actions once.** When the orchestrator needs a decision, review, or manual step such as setting a key in GitHub, it sends that request to the main session once and continues unblocked work. It does not repeat the request across later status updates.
 4. **Keep worker churn out of the main session.** Do not stream worker start and finish logs, test loops, or intermediate progress into the main session. Post in the main session only when the user must act or when the task is done.
 5. **Relay completed actions back.** When the user finishes an action or answers a question, pass the result to the orchestrator and wait for the next action item or final result.
+6. **Use the scratch folder.** Any testing, scratch, or spike work goes in its own subfolder under `C:\Users\chris\Important\projects\scratch`.
