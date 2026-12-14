@@ -12,9 +12,9 @@ your code in a loop.
 Make the most minimal possible changes to appease the "minion" reviewers. Be careful
 of scope creep and don't be scared to push back.
 
-"Minion(s)" = GPT 6.1 sol high or Gemini 4 Neon in Devin, or Sonnet 5.5 high from Claude
+"Minion(s)" = GPT 6.1 sol high in Devin, or Sonnet 5.5 high from Claude
 
-GPT and Gemini models are generally better at backend and infra work, computer use/browser use, and being thorough in reviews. While Sonnet is better at UI and writing cleaner, and also nicer to maintain code then Sol but undetermined if better than Gemini. Take this with a pinch of salt but don't waste your time trying to test out each model for every task and round you do because that's frivolous.
+GPT models are generally better at backend and infra work, computer use/browser use, and being thorough in reviews. While Sonnet is better at UI and writing cleaner, and also nicer to maintain code then Sol. Take this with a pinch of salt but don't waste your time trying to test out each model for every task and round you do because that's frivolous.
 
 ## Budget
 
