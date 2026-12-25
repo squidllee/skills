@@ -19,8 +19,6 @@ CLIENT=""
 TARGET=""
 SPA_MODE=""
 CROSS_ORIGIN_ISOLATION=""
-FROM_DRIVE=""
-DRIVE_VERSION=""
 OVERWRITE=0
 BASE_VERSION_ID=""
 FOLDER=""
@@ -43,8 +41,6 @@ Options:
   --spa                   Enable SPA routing
   --cross-origin-isolation
                          Send COOP/COEP headers (threaded WebAssembly needs SharedArrayBuffer)
-  --from-drive <drv_...>  Publish a Drive snapshot instead of local files
-  --version <dv_...>      Drive version for --from-drive (default: current head)
   --base-url <url>        API base (default: https://here.now)
   --allow-nonherenow-base-url
                          Allow auth requests to non-default API base URL
@@ -105,20 +101,16 @@ while [[ $# -gt 0 ]]; do
     --overwrite)    OVERWRITE=1; shift ;;
     --spa)          SPA_MODE="true"; shift ;;
     --cross-origin-isolation) CROSS_ORIGIN_ISOLATION="true"; shift ;;
-    --from-drive)   FROM_DRIVE="$2"; shift 2 ;;
-    --version)      DRIVE_VERSION="$2"; shift 2 ;;
+    --from-drive|--version)
+      die "$1 is no longer part of this script: here.now Drives are being retired (read-only on January 14, 2027; files deleted on February 13, 2027). Download the files with 'drive.sh export <drive> --to <folder>' and publish that folder." ;;
     --help|-h)      usage ;;
     -*)             die "unknown option: $1" ;;
     *)              [[ -z "$TARGET" ]] && TARGET="$1" || die "unexpected argument: $1"; shift ;;
   esac
 done
 
-if [[ -n "$FROM_DRIVE" ]]; then
-  [[ -z "$TARGET" ]] || die "--from-drive does not accept a local file-or-dir argument"
-else
-  [[ -n "$TARGET" ]] || usage
-  [[ -e "$TARGET" ]] || die "path does not exist: $TARGET"
-fi
+[[ -n "$TARGET" ]] || usage
+[[ -e "$TARGET" ]] || die "path does not exist: $TARGET"
 
 # Load API key from credentials file if not provided via flag or env
 if [[ -z "$API_KEY" && -f "$CREDENTIALS_FILE" ]]; then
@@ -130,11 +122,9 @@ BASE_URL="${BASE_URL%/}"
 STATE_DIR=".herenow"
 STATE_FILE="$STATE_DIR/state.json"
 
-# Workspace publishing requires an account API key and is not supported for
-# --from-drive in this script (Drives are personal; use the API directly).
+# Workspace publishing requires an account API key.
 if [[ -n "$WORKSPACE" ]]; then
   [[ -n "$API_KEY" ]] || die "--workspace requires an account API key"
-  [[ -z "$FROM_DRIVE" ]] || die "--workspace cannot be combined with --from-drive"
 fi
 
 # Folders belong to an account (docs: https://here.now/docs#folders), so an
@@ -160,60 +150,6 @@ esac
 # anonymous sites; harmless when an API key is also present).
 if [[ -n "$SLUG" && -z "$CLAIM_TOKEN" && -f "$STATE_FILE" ]]; then
   CLAIM_TOKEN=$("$JQ_BIN" -r --arg s "$SLUG" '.publishes[$s].claimToken // empty' "$STATE_FILE" 2>/dev/null || true)
-fi
-
-if [[ -n "$FROM_DRIVE" ]]; then
-  [[ -n "$API_KEY" ]] || die "--from-drive requires an account API key"
-  BODY=$("$JQ_BIN" -n --arg d "$FROM_DRIVE" '{driveId:$d}')
-  [[ -n "$DRIVE_VERSION" ]] && BODY=$(echo "$BODY" | "$JQ_BIN" --arg v "$DRIVE_VERSION" '.versionId = $v')
-  [[ -n "$SLUG" ]] && BODY=$(echo "$BODY" | "$JQ_BIN" --arg s "$SLUG" '.slug = $s')
-  if [[ -n "$TITLE" || -n "$DESCRIPTION" ]]; then
-    viewer="{}"
-    [[ -n "$TITLE" ]] && viewer=$(echo "$viewer" | "$JQ_BIN" --arg t "$TITLE" '.title = $t')
-    [[ -n "$DESCRIPTION" ]] && viewer=$(echo "$viewer" | "$JQ_BIN" --arg d "$DESCRIPTION" '.description = $d')
-    BODY=$(echo "$BODY" | "$JQ_BIN" --argjson v "$viewer" '.viewer = $v')
-  fi
-  [[ "$SPA_MODE" == "true" ]] && BODY=$(echo "$BODY" | "$JQ_BIN" '.spaMode = true')
-  [[ "$CROSS_ORIGIN_ISOLATION" == "true" ]] && BODY=$(echo "$BODY" | "$JQ_BIN" '.crossOriginIsolation = true')
-  [[ -n "$FOLDER" ]] && BODY=$(echo "$BODY" | "$JQ_BIN" --arg f "$FOLDER" '.folder = $f')
-  CLIENT_HEADER_VALUE="here-now-publish-sh"
-  if [[ -n "$CLIENT" ]]; then
-    normalized_client=$(echo "$CLIENT" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')
-    normalized_client="${normalized_client#-}"
-    normalized_client="${normalized_client%-}"
-    if [[ -n "$normalized_client" ]]; then
-      CLIENT_HEADER_VALUE="${normalized_client}/publish-sh"
-    fi
-  fi
-
-  echo "publishing from Drive..." >&2
-  RESPONSE=$(curl -sS -X POST "$BASE_URL/api/v1/publish/from-drive" \
-    -H "authorization: Bearer $API_KEY" \
-    -H "x-herenow-client: $CLIENT_HEADER_VALUE" \
-    -H "content-type: application/json" \
-    -d "$BODY")
-  if echo "$RESPONSE" | "$JQ_BIN" -e '.error' >/dev/null 2>&1; then
-    err=$(echo "$RESPONSE" | "$JQ_BIN" -r '.error')
-    die "$err"
-  fi
-  SITE_URL=$(echo "$RESPONSE" | "$JQ_BIN" -r '.siteUrl')
-  OUT_SLUG=$(echo "$RESPONSE" | "$JQ_BIN" -r '.slug')
-  CURRENT_VERSION=$(echo "$RESPONSE" | "$JQ_BIN" -r '.currentVersionId')
-  DRIVE_VERSION_OUT=$(echo "$RESPONSE" | "$JQ_BIN" -r '.driveVersionId')
-  FOLDER_OUT=$(echo "$RESPONSE" | "$JQ_BIN" -r '.folder.name // empty')
-  echo "$SITE_URL"
-  echo "" >&2
-  echo "publish_result.site_url=$SITE_URL" >&2
-  echo "publish_result.slug=$OUT_SLUG" >&2
-  echo "publish_result.action=from_drive" >&2
-  echo "publish_result.auth_mode=authenticated" >&2
-  echo "publish_result.api_key_source=$API_KEY_SOURCE" >&2
-  echo "publish_result.persistence=permanent" >&2
-  echo "publish_result.drive_id=$FROM_DRIVE" >&2
-  echo "publish_result.drive_version_id=$DRIVE_VERSION_OUT" >&2
-  echo "publish_result.current_version_id=$CURRENT_VERSION" >&2
-  echo "publish_result.folder=$FOLDER_OUT" >&2
-  exit 0
 fi
 
 # Absolute source path: scopes the saved base version to slug + source path,
@@ -278,27 +214,145 @@ guess_content_type() {
   esac
 }
 
+# Never published, at any depth and in any letter case: a `.git` folder (or
+# a file named `.git`, a worktree's pointer) and a `.env` file. A folder
+# published from a working copy otherwise carries its repository and its
+# environment file along, and both are then public at the Site's address.
+# `.env` means the name `.env` or one that starts with `.env.`, except
+# `.env.example`, `.env.sample` and `.env.template`, which hold the names of
+# the settings and no values. `.gitignore`, `.github/` and `.envrc` are other
+# names and are published. What was left out is reported once, in
+# publish_result.left_out. The web app and the CLI apply the same rule
+# (packages/shared/src/publish-left-out.ts in the here.now repo), and the
+# script's own files further down are part of it.
+is_git_name() {
+  local name="${1##*/}" rc=1
+  shopt -s nocasematch
+  [[ "$name" == ".git" ]] && rc=0
+  shopt -u nocasematch
+  return $rc
+}
+
+is_env_file_name() {
+  local name="${1##*/}" rc=1
+  shopt -s nocasematch
+  if [[ "$name" == ".env" || "$name" == .env.* ]]; then
+    case "$name" in
+      .env.example|.env.sample|.env.template) ;;
+      *) rc=0 ;;
+    esac
+  fi
+  shopt -u nocasematch
+  return $rc
+}
+
+# The script's own files are never site content, wherever they sit and
+# however the folder was given: the state it writes after a publish
+# (.herenow/state.json, which holds each anonymous Site's claim token), fork
+# metadata, and a saved API key (.herenow/credentials).
+#
+# Matched on the file's full path, in any letter case, and not on its path
+# inside the folder. Until 1.36.1 the test was that inner path being exactly
+# ".herenow/state.json", and the state file was published whenever it was
+# anything else: below the root of the folder (dist/.herenow/state.json), on
+# every system; and at the root, when the inner path kept the folder's name
+# in front, which it does for a folder given with a trailing slash under GNU
+# find ("site/") and for one with a "[" in its name.
+#
+# One of these below the root of the folder (docs/.herenow/credentials) is
+# named in publish_result.left_out: someone put it there. At the root it is
+# where the script itself keeps it, and it is left out without a word, or
+# every publish from a folder the script has run in would carry the line.
+is_own_file() {
+  local rc=1
+  shopt -s nocasematch
+  case "$1" in
+    */.herenow/state.json|*/.herenow/fork-meta.json|*/.herenow/credentials) rc=0 ;;
+  esac
+  shopt -u nocasematch
+  return $rc
+}
+
+LEFT_OUT_COUNT=0
+LEFT_OUT_NAMES=""
+LEFT_OUT_NAMES_MAX=10
+note_left_out() {
+  # A file name can hold a newline; keep the report on one line. Done in
+  # the shell, not with tr: the BSD tr on a Mac exits with "Illegal byte
+  # sequence" on a name that is not valid text in the current locale, and
+  # under set -e that would end the publish over a name in a report.
+  local name="${1//[[:cntrl:]]/}"
+  LEFT_OUT_COUNT=$((LEFT_OUT_COUNT + 1))
+  if [[ "$LEFT_OUT_COUNT" -le "$LEFT_OUT_NAMES_MAX" ]]; then
+    LEFT_OUT_NAMES="${LEFT_OUT_NAMES:+$LEFT_OUT_NAMES, }$name"
+  fi
+}
+
+left_out_summary() {
+  if [[ "$LEFT_OUT_COUNT" -gt "$LEFT_OUT_NAMES_MAX" ]]; then
+    echo "$LEFT_OUT_NAMES and $((LEFT_OUT_COUNT - LEFT_OUT_NAMES_MAX)) more"
+  else
+    echo "$LEFT_OUT_NAMES"
+  fi
+}
+
 # Build file manifest as JSON array
 FILES_JSON="[]"
 
 if [[ -f "$TARGET" ]]; then
+  if is_own_file "$TARGET_ABS"; then
+    die "refusing to publish $TARGET: it is this script's own state or credentials file"
+  fi
+  bn=$(basename "$TARGET")
+  if is_git_name "$bn" || is_env_file_name "$bn"; then
+    die "nothing to publish: $bn is not published (.git folders and .env files are always left out)"
+  fi
   sz=$(wc -c < "$TARGET" | tr -d ' ')
   ct=$(guess_content_type "$TARGET")
-  bn=$(basename "$TARGET")
   h=$(compute_sha256 "$TARGET")
   FILES_JSON=$("$JQ_BIN" -n --arg p "$bn" --argjson s "$sz" --arg c "$ct" --arg h "$h" \
     '[{"path":$p,"size":$s,"contentType":$c,"hash":$h}]')
   FILE_MAP=$("$JQ_BIN" -n --arg p "$bn" --arg a "$(cd "$(dirname "$TARGET")" && pwd)/$(basename "$TARGET")" \
     '{($p):$a}')
 elif [[ -d "$TARGET" ]]; then
+  if is_git_name "$TARGET_ABS"; then
+    die "nothing to publish: $TARGET is a .git folder, and .git folders are never published"
+  fi
   FILE_MAP="{}"
+  # Each .git folder is named once and not walked: a repository can hold
+  # thousands of object files, and none of them is hashed or sent.
+  #
+  # What is left out is named by its path inside the folder: what find
+  # printed after the folder as it was given, taken by length (inner). The
+  # path the script declares for a published file (rel) is worked out
+  # another way, and keeps the folder's name in front when the folder is
+  # given with a trailing slash under GNU find or has a "[" in its name;
+  # a name on the left-out line never does.
+  while IFS= read -r -d '' g; do
+    inner="${g:${#TARGET}}"
+    while [[ "$inner" == /* ]]; do inner="${inner#/}"; done
+    [[ -d "$g" ]] && inner="$inner/"
+    note_left_out "$inner"
+  done < <(find "$TARGET" -mindepth 1 -iname .git -prune -print0 | sort -z)
   while IFS= read -r -d '' f; do
     rel="${f#$TARGET/}"
     [[ "$rel" == ".DS_Store" ]] && continue
     [[ "$(basename "$rel")" == ".DS_Store" ]] && continue
-    [[ "$rel" == ".herenow/fork-meta.json" ]] && continue
-    # Local publish state (slug/claim token cache) — never site content.
-    [[ "$rel" == ".herenow/state.json" ]] && continue
+    # Local publish state (slug/claim token cache) and credentials: never
+    # site content (is_own_file). The full path is the folder's own plus
+    # what find printed after the folder as it was given, taken by length
+    # so that nothing in the folder's name is read as a pattern.
+    inner="${f:${#TARGET}}"
+    while [[ "$inner" == /* ]]; do inner="${inner#/}"; done
+    if is_own_file "$TARGET_ABS/$inner"; then
+      # Below the root (two folders or more in the path): say so.
+      if [[ "$inner" == */*/* ]]; then note_left_out "$inner"; fi
+      continue
+    fi
+    if is_env_file_name "$inner"; then
+      note_left_out "$inner"
+      continue
+    fi
     sz=$(wc -c < "$f" | tr -d ' ')
     ct=$(guess_content_type "$f")
     h=$(compute_sha256 "$f")
@@ -306,12 +360,15 @@ elif [[ -d "$TARGET" ]]; then
     FILES_JSON=$(echo "$FILES_JSON" | "$JQ_BIN" --arg p "$rel" --argjson s "$sz" --arg c "$ct" --arg h "$h" \
       '. + [{"path":$p,"size":$s,"contentType":$c,"hash":$h}]')
     FILE_MAP=$(echo "$FILE_MAP" | "$JQ_BIN" --arg p "$rel" --arg a "$abs" '. + {($p):$a}')
-  done < <(find "$TARGET" -type f -print0 | sort -z)
+  done < <(find "$TARGET" -mindepth 1 -iname .git -prune -o -type f -print0 | sort -z)
 else
   die "not a file or directory: $TARGET"
 fi
 
 file_count=$(echo "$FILES_JSON" | "$JQ_BIN" 'length')
+if [[ "$file_count" -eq 0 && "$LEFT_OUT_COUNT" -gt 0 ]]; then
+  die "nothing to publish: everything in $TARGET was left out ($(left_out_summary)); .git folders, .env files and here.now's own state and credentials files are never published"
+fi
 [[ "$file_count" -gt 0 ]] || die "no files found"
 
 # Build request body
@@ -647,6 +704,10 @@ echo "publish_result.account_url=$ACCOUNT_URL" >&2
 echo "publish_result.primary_url=$PRIMARY_URL" >&2
 echo "publish_result.live_version_id=$LIVE_VERSION_ID" >&2
 echo "publish_result.folder=$FOLDER_OUT" >&2
+# Present only when something was left out (see is_env_file_name above).
+if [[ "$LEFT_OUT_COUNT" -gt 0 ]]; then
+  echo "publish_result.left_out=$(left_out_summary) (.git folders, .env files and here.now's own state and credentials files are never published)" >&2
+fi
 
 if [[ "$AUTH_MODE" == "authenticated" ]]; then
   echo "authenticated publish (permanent, saved to your account)" >&2

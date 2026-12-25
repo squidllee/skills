@@ -3,8 +3,8 @@ name: cafe-cli
 description: "Core contract for driving the cafe CLI against a GitCafe forge (a self-hosted Git platform; default host git.cafe). Use before running any cafe command: invocation policy, output formats, auth bootstrap, repository context, and error handling. The cafe-pr, cafe-issues, cafe-stacks, cafe-admin, and cafe-api skills build on this one. Do not use for repositories hosted on GitHub or GitLab; use gh or glab there. A repository is GitCafe-hosted when its remote points at a GitCafe host or the user says so."
 metadata:
   managed-by: gitcafe-cafe
-  cafe-version: 0.13.0
-  content-hash: sha256:de19e7433d5790ddefc6a6e41dce8c50e5fb1ef0c82ee4ba95c447ab433893ac
+  cafe-version: 0.14.1
+  content-hash: sha256:13034bd67375ef204dae05a9b3ef49fd06b1c370c6dd52cf33f0e17e62f1e6a8
   short-description: Drive the cafe CLI against a GitCafe forge
 ---
 
@@ -46,6 +46,11 @@ of `data`:
 ```sh
 cafe pr create --title "..." --submission-key <key> --json | jq -r '.data.number, .data.url'
 ```
+
+An `UPDATE_AVAILABLE` warning means a newer cafe release is out; the command
+itself succeeded. Tell the user the versions and the update command it names.
+Do not run the update yourself unless the user asks. It appears at most once a
+day; `CAFE_NO_UPDATE_CHECK=1` turns it off.
 
 ## Auth bootstrap
 

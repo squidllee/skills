@@ -20,3 +20,6 @@ Separate the user-facing main session from execution noise. Keep the main sessio
 4. **Keep worker churn out of the main session.** Do not stream worker start and finish logs, test loops, or intermediate progress into the main session. Post in the main session only when the user must act or when the task is done.
 5. **Relay completed actions back.** When the user finishes an action or answers a question, pass the result to the orchestrator and wait for the next action item or final result.
 6. **Use the scratch folder.** Any testing, scratch, or spike work goes in its own subfolder under `C:\Users\chris\Important\projects\scratch`.
+7. **Run the orchestrator in the background, never poll it.** In T3 Code start it as a background `delegate_task` and follow its `next`; no `task_status` loops, sleeps, or watchers. Children never watch or babysit PRs — PR watches belong to the main session.
+8. **Surface blocked input as a question, not a status.** When user input blocks the work, the main session asks it as a standalone question (or `request_secret` for credentials), never buried inside a progress update.
+9. **Keep STATUS.md for long single-thread work.** When long work runs in one thread with no orchestrator, keep `STATUS.md` (goal, done, next step, open PRs) updated at each milestone.

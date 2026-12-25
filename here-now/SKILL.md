@@ -18,7 +18,7 @@ description: >
 
 # here.now
 
-**Skill version: 1.35.2**
+**Skill version: 1.37.1**
 
 here.now lets agents publish websites and files to live URLs in seconds.
 
@@ -50,13 +50,11 @@ Topics that require current docs (do not rely on local skill text alone):
 - Site access control (passwords and restricted access)
 - workspaces (team accounts, membership, label URLs)
 - folders (organizing the user's dashboard; see https://here.now/docs#folders)
-- Drives and Drive sharing
 - custom domains
 - vanity URLs (`{site-name}.{name}.here.now`; see https://here.now/docs#vanity-urls)
 - buying a domain (search and quote first; state the price and the renewal price and get the user's explicit yes before calling purchase — purchases are final; see https://here.now/docs#buy-domain)
 - Site Data
-- public profiles
-- proxy routes and service variables
+- proxy routes and secrets
 - limits and quotas
 - SPA routing
 - owner Site search
@@ -75,13 +73,10 @@ If the docs fetch fails or times out, continue with the local skill and live API
 
 - Required binaries: `curl`, `file`, `jq`
 - Required network access: `https://here.now` (API) and `https://*.r2.cloudflarestorage.com` (file uploads PUT directly to storage; the exact host is in each upload URL). In a sandbox or behind a proxy with an egress allowlist, allow BOTH hosts. With only `here.now` allowed, the create call succeeds, every upload fails, and finalize reports missing files.
-- If `https://here.now` cannot be reached from where you run (connections time out while other sites load; some hosting providers block the address range it resolves to), the same API is at `https://api.here.now`. Pass `--base-url https://api.here.now` to `publish.sh` and `drive.sh`; both accept it without any override flag. Nothing else changes: Sites still serve at `{slug}.here.now`, and the key, state file and output are the same.
+- If `https://here.now` cannot be reached from where you run (connections time out while other sites load; some hosting providers block the address range it resolves to), the same API is at `https://api.here.now`. Pass `--base-url https://api.here.now` to `publish.sh`; it accepts it without any override flag. Nothing else changes: Sites still serve at `{slug}.here.now`, and the key, state file and output are the same.
 - Optional environment variable: `$HERENOW_API_KEY`
-- Optional Drive token variable: `$HERENOW_DRIVE_TOKEN`
 - Optional credentials file: `~/.herenow/credentials`
-- Bundled helpers:
-  - `./scripts/publish.sh` for publishing sites
-  - `./scripts/drive.sh` for private Drive storage
+- Bundled helper: `./scripts/publish.sh` for publishing sites
 
 ## If the helper scripts aren't installed
 
@@ -91,7 +86,7 @@ Some environments receive this document without the bundled `scripts/` directory
 npx skills add heredotnow/skill --skill here-now -g
 ```
 
-or call the API directly — every script workflow in this document is a wrapper over the public API. Publishing is a three-step flow: `POST /api/v1/publish` with a `files` array (`[{path, size}]`) returns presigned upload targets, `PUT` each file's bytes to its returned URL, then `POST` the returned `finalizeUrl`. The site is not live until finalize succeeds. Full walkthrough with request/response examples: https://here.now/docs#create (then #upload and #finalize), machine-readable schemas: https://here.now/openapi.json.
+or call the API directly — every script workflow in this document is a wrapper over the public API. Publishing is a three-step flow: `POST /api/v1/publish` with a `files` array (`[{path, size}]`) returns presigned upload targets, `PUT` each file's bytes to its returned URL, then `POST` the returned `finalizeUrl`. The site is not live until finalize succeeds. Full walkthrough with request/response examples: https://here.now/docs#create (then #upload and #finalize), machine-readable schemas: https://here.now/openapi.json. When you build the `files` array yourself, leave out `.git` folders and `.env` files, and the script's own `.herenow/state.json`, `.herenow/fork-meta.json` and `.herenow/credentials` (the rule under "Create a site"): the script does this for you, the API publishes what it is sent.
 
 ## Create a site
 
@@ -107,6 +102,8 @@ Without an API key this creates an **anonymous site** that expires in 24 hours.
 With a saved API key, the site is permanent.
 
 **File structure:** For HTML sites, place `index.html` at the root of the directory you publish, not inside a subdirectory. The directory's contents become the site root. For example, publish `my-site/` where `my-site/index.html` exists — don't publish a parent folder that contains `my-site/`.
+
+**Left out of every publish:** `.git` folders and `.env` files. The script does not send anything in a folder named `.git` (or a file with that name), nor any file named `.env` or starting with `.env.` (`.env.local`, `.env.production`), at any depth, so a project folder can be published without putting its repository or its keys at the Site's address. `.env.example`, `.env.sample` and `.env.template` are published, and so are `.gitignore` and `.github/`. The script's own files stay behind too, wherever in the folder they sit: `.herenow/state.json`, `.herenow/fork-meta.json` and `.herenow/credentials`; the rest of `.herenow/` (`proxy.json`, `data.json`) is site configuration and is published. When anything was left out, the script prints one `publish_result.left_out=` line naming it (its own files only when one sits below the root of the folder). If the Site needs a key at run time, put it in an account secret behind a proxy route (https://here.now/docs#proxy-routes), never in a published file.
 
 You can also publish raw files without any HTML. Single files get a rich auto-viewer (images, PDF, video, audio). Multiple files get an auto-generated directory listing with folder navigation and an image gallery.
 
@@ -133,8 +130,6 @@ Until you publish, the address serves a placeholder page that says it is waiting
 
 Every publish records an immutable version. If the user asks to see earlier versions of a Site, undo a publish, or roll back: list history with `GET /api/v1/publish/{slug}/versions` and restore instantly with `POST /api/v1/publish/{slug}/versions/{versionId}/restore` (restoring keeps the current access mode, password, and domains). Version access is included on every plan, personal and workspace alike. A byte-identical republish returns `unchanged: true` from finalize instead of creating a new version. See https://here.now/docs#versions.
 
-Signed-in users also have public profiles. Agents can help users show or hide Sites on their profile and manage profile settings through the API documented at https://here.now/docs#profile.
-
 ## Publish to a workspace
 
 Workspaces are shared team accounts: Sites published into one belong to the team, not the publishing member, and get a memorable URL at `{label}.{workspace}.here.now`.
@@ -145,7 +140,7 @@ Workspaces are shared team accounts: Sites published into one belong to the team
 
 Requires a saved API key and membership in the workspace. List the user's workspaces (and valid subdomains) with `GET /api/v1/accounts`. Workspace Sites default to member-only access; the script reports the team URL as `publish_result.account_url`.
 
-For everything else — creating workspaces, invites and auto-join, workspace domains and variables, label renames — read the current docs:
+For everything else — creating workspaces, invites and auto-join, workspace domains and secrets, label renames — read the current docs:
 
 → **https://here.now/docs#workspaces**
 
@@ -179,21 +174,28 @@ Without the script, the same field is `folder` on `POST /api/v1/publish`, `PUT /
 
 **Never invent folders or file Sites the user did not ask to file.** The folder structure is theirs; every folder appears as a tile in their dashboard. See https://here.now/docs#folders.
 
-## Use a Drive
+## Being retired: Drives and public profiles
 
-Use a Drive when the user wants private cloud storage for agent files: documents, context, memory, plans, assets, media, research, code, and anything else that should persist without being published as a website.
+here.now is retiring two features. Do not offer either one, and do not start using either one for a user.
 
-Every signed-in account has a default Drive named `My Drive`.
+**Drives** (private cloud folders for agent files). Existing Drives become read-only on January 14, 2027, and their files are deleted on February 13, 2027. Do not create a Drive, write to one, or share one. For files the user wants to keep online, publish them as a Site: a personal Site can be private (restricted access with an empty allowlist is owner-only; see https://here.now/docs#access-control).
+
+If the user already has files in a Drive, help them take the files out before they are deleted. `./scripts/drive.sh` now only lists and downloads:
 
 ```bash
-./scripts/drive.sh default
-./scripts/drive.sh ls My Drive
-./scripts/drive.sh put My Drive notes/today.md --from ./notes/today.md
-./scripts/drive.sh cat My Drive notes/today.md
-./scripts/drive.sh share My Drive --perms write --prefix notes/ --ttl 7d
+./scripts/drive.sh ls                                  # the account's Drives
+./scripts/drive.sh ls "My Drive"                       # the files in one Drive
+./scripts/drive.sh cat "My Drive" notes/today.md       # one file
+./scripts/drive.sh export "My Drive" --to ./my-drive   # every file, into a local folder
 ```
 
-Use scoped Drive tokens for agent-to-agent handoff. If you receive a `herenow_drive` share block, use its `token` as `Authorization: Bearer <token>` against `api_base`, respect `pathPrefix` when present, and preserve ETags on writes. A `pathPrefix` of `null` means full-Drive access. If the skill is available, prefer `./scripts/drive.sh`; otherwise call the listed API operations directly.
+`export` never writes over a file that is already in the folder, and it does not stop at a file it cannot get. It ends with a line of totals (`exported=`, `already_there=`, `skipped=`, `failed=`) and exits 1 when any file was skipped or failed, naming each one. Run the same command again to fetch what failed (a file that is already there is not fetched again), and tell the user about any file that still did not come out; `cat` prints one file, to save under a name of their choosing.
+
+It reads the same API key as `publish.sh` and takes the same `--base-url`. With a scoped Drive token instead of an API key (the `token` in a `herenow_drive` share block), pass `--token {token}` and the Drive's `drv_` id. Without the script, the calls are `GET /api/v1/drives`, `GET /api/v1/drives/{driveId}/files` and `GET /api/v1/drives/{driveId}/files/{path}`. Drive files are private: do not describe them as public URLs, and do not publish what you download unless the user asks. What else still answers for a Drive that is already in use is at https://here.now/docs#drives.
+
+**Public profiles** (a page that lists an account's Sites). Do not set one up and do not add Sites to one. What still works for a profile that already exists is at https://here.now/docs#profile.
+
+If a call answers `410` with the code `drives_retired` or `profiles_retired`, the retirement has closed that call: do not retry it or look for another way to do the same thing, and tell the user what the response's `message` says.
 
 ## Client attribution
 
@@ -282,6 +284,7 @@ After every site create/update, the script writes to `.herenow/state.json` in th
 
 Before creating or updating sites, you may check this file to find prior slugs.
 Treat `.herenow/state.json` as internal cache only.
+It can hold claim tokens. The script never publishes it, or a `.herenow/fork-meta.json` or `.herenow/credentials` file, wherever one sits in the folder you publish and however you name that folder; if you build the `files` array yourself, leave them out too.
 Never present this local file path as a URL, and never use it as source of truth for auth mode, expiry, or claim URL.
 
 ## What to tell the user
@@ -292,6 +295,7 @@ For published sites:
 - Put the site URL on its own line with nothing else on that line — no punctuation, dashes, or status text after it (chat clients autolink everything up to whitespace, gluing your words into the URL). Status details like "permanent, saved to your account" go on the following line.
 - Read and follow `publish_result.*` lines from script stderr to determine auth mode.
 - `publish_result.warning=` lines are non-fatal: the Site is live, but something needs attention (an invalid `.herenow/proxy.json`, or a `.wasm` build published without `--cross-origin-isolation`). Act on them or tell the user.
+- When there is a `publish_result.left_out=` line, tell the user what was left out and that here.now never publishes `.git` folders, `.env` files, or its own state and credentials files. The Site is live without them.
 - When `publish_result.account_url` is non-empty (workspace publishes), share it as the primary team URL alongside `siteUrl`.
 - When `publish_result.primary_url` is non-empty, share it first; `siteUrl` stays valid.
 - When `publish_result.folder` is non-empty, mention that the Site is filed in that folder in their dashboard.
@@ -299,12 +303,6 @@ For published sites:
 - When `publish_result.auth_mode=anonymous`: tell the user the site **expires in 24 hours**. Share the claim URL (if `publish_result.claim_url` is non-empty and starts with `https://`) so they can keep it permanently. Copy it byte-for-byte as a clickable link — never shorten, redact, summarize, or replace any part of it with `...`; a modified claim link will not work. Warn that claim tokens are only returned once and cannot be recovered.
 - Never tell the user to inspect `.herenow/state.json` for claim URLs or auth status.
 - If you check the Site after publishing, request the `https://` URL. Every Site and custom domain already redirects plain `http://` to `https://` with a 301, and there is no setting to turn on. From an agent sandbox, an `http://` request can come back as an empty 500 with a `Server: Pingora` header: the sandbox's own proxy produced it and the request never reached here.now. Do not report that to the user or to here.now support as a fault; to see the redirect, the user can open the `http://` address in their own browser.
-
-For Drives:
-
-- Do not describe Drive files as public URLs.
-- Tell the user Drive contents are private unless shared with a scoped token.
-- When sharing access with another agent, prefer a scoped token with a narrow `pathPrefix` and short TTL.
 
 ## publish.sh options
 
@@ -327,7 +325,7 @@ For Drives:
 
 ## Beyond publish.sh
 
-For Drive operations, use `./scripts/drive.sh` or the Drive API. For broader account and Site management — Site Data, search, analytics, profiles, delete, metadata, access control, domains, variables, proxy routes, duplication, and more — see the current docs:
+For broader account and Site management — Site Data, search, analytics, delete, metadata, access control, domains, secrets, proxy routes, duplication, and more — see the current docs:
 
 → **https://here.now/docs**
 
